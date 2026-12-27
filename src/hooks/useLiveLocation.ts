@@ -1,89 +1,112 @@
-import { useState, useEffect, useRef } from 'react';
-import { db, OperationType, handleFirestoreError } from '../components/FirebaseProvider';
+import { useState, useEffect } from 'react';
+import { db } from '../components/FirebaseProvider';
 import { doc, setDoc, onSnapshot, collection, query, where } from 'firebase/firestore';
 import { UserLocation, UserProfile } from '../types';
+import { Point } from '../lib/care';
+
+const REPORT_EVERY_MS = 30_000;
+const prefKey = (uid: string) => `atheer_share_location_${uid}`;
 
 export function useLiveLocation(profile: UserProfile | null) {
   const [isActive, setIsActive] = useState(false);
+  const [error, setError] = useState('');
   const [liveLocations, setLiveLocations] = useState<UserLocation[]>([]);
-  const watchId = useRef<number | null>(null);
 
-  // Subscribe to live locations of other family members
+  // Carry on sharing after a reload if this person had it switched on
   useEffect(() => {
-    if (!profile?.familyId) return;
+    setIsActive(!!profile && localStorage.getItem(prefKey(profile.uid)) === '1');
+  }, [profile?.uid]);
 
+  // Subscribe to the family's shared locations
+  useEffect(() => {
+    if (!profile?.familyId) {
+      setLiveLocations([]);
+      return;
+    }
     const q = query(
       collection(db, 'families', profile.familyId, 'locations'),
       where('isActive', '==', true)
     );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const locations = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as UserLocation[];
-      setLiveLocations(locations);
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, `families/${profile.familyId}/locations`);
-    });
-
-    return () => unsubscribe();
+    return onSnapshot(
+      q,
+      snapshot => setLiveLocations(snapshot.docs.map(d => ({ id: d.id, ...d.data() }) as UserLocation)),
+      err => console.error('Could not load family locations:', err)
+    );
   }, [profile?.familyId]);
 
-  // Handle location broadcasting
+  // Broadcast this device's location
   useEffect(() => {
-    if (!profile || !isActive) {
-      if (watchId.current !== null) {
-        navigator.geolocation.clearWatch(watchId.current);
-        watchId.current = null;
-        
-        // Mark as inactive in Firestore when stopping
-        const locationRef = doc(db, 'families', profile!.familyId, 'locations', profile!.uid);
-        setDoc(locationRef, { isActive: false, updatedAt: new Date().toISOString() }, { merge: true })
-          .catch(err => console.error("Error clearing active state:", err));
-      }
-      return;
-    }
-
+    if (!profile || !isActive) return;
     if (!navigator.geolocation) {
-      console.error("Geolocation not supported");
+      setError('This device cannot share its location.');
       setIsActive(false);
       return;
     }
 
-    watchId.current = navigator.geolocation.watchPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        const locationRef = doc(db, 'families', profile.familyId, 'locations', profile.uid);
-        
-        try {
-          await setDoc(locationRef, {
-            userId: profile.uid,
-            displayName: profile.displayName,
-            lat: latitude,
-            lng: longitude,
-            isActive: true,
-            updatedAt: new Date().toISOString()
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.WRITE, `families/${profile.familyId}/locations/${profile.uid}`);
+    const ref = doc(db, 'families', profile.familyId, 'locations', profile.uid);
+    let latest: Point | null = null;
+
+    const report = () => {
+      if (!latest) return;
+      setDoc(ref, {
+        userId: profile.uid,
+        displayName: profile.displayName,
+        ...latest,
+        isActive: true,
+        updatedAt: new Date().toISOString(),
+      }).catch(err => console.error('Could not share location:', err));
+    };
+
+    const watchId = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        const isFirst = !latest;
+        latest = { lat: coords.latitude, lng: coords.longitude };
+        setError('');
+        if (isFirst) report();
+      },
+      err => {
+        console.error('Geolocation error:', err.message);
+        if (err.code === err.PERMISSION_DENIED) {
+          setError('Location is blocked. Allow it for Atheer in your browser settings.');
+          localStorage.removeItem(prefKey(profile.uid));
+          setIsActive(false);
+        } else {
+          setError('Looking for your location...');
+          // Position lost: stop reporting so the family sees it as out of date, not live
+          if (err.code === err.POSITION_UNAVAILABLE) latest = null;
         }
       },
-      (err) => {
-        console.error("Geolocation error:", err);
-        setIsActive(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 30000, maximumAge: 10000 }
     );
+    // Report even when standing still, so the family can tell "not moving" from "phone off"
+    const timer = setInterval(report, REPORT_EVERY_MS);
 
     return () => {
-      if (watchId.current !== null) {
-        navigator.geolocation.clearWatch(watchId.current);
-      }
+      navigator.geolocation.clearWatch(watchId);
+      clearInterval(timer);
     };
-  }, [isActive, profile?.uid, profile?.familyId]);
+  }, [isActive, profile?.uid, profile?.familyId, profile?.displayName]);
 
-  const toggleActive = () => setIsActive(!isActive);
+  const start = () => {
+    if (!profile) return;
+    localStorage.setItem(prefKey(profile.uid), '1');
+    setError('');
+    setIsActive(true);
+  };
 
-  return { isActive, liveLocations, toggleActive };
+  /** Stops sharing. Await it before signing out: it needs the user's access. */
+  const stop = async () => {
+    if (!profile || !isActive) return;
+    localStorage.removeItem(prefKey(profile.uid));
+    setIsActive(false);
+    setError('');
+    const ref = doc(db, 'families', profile.familyId, 'locations', profile.uid);
+    try {
+      await setDoc(ref, { isActive: false, updatedAt: new Date().toISOString() }, { merge: true });
+    } catch (err) {
+      console.error('Could not mark location as off:', err); // also when nothing was ever shared
+    }
+  };
+
+  return { isActive, error, liveLocations, start, stop, toggleActive: () => (isActive ? stop() : start()) };
 }
