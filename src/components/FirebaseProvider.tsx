@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { initializeApp } from 'firebase/app';
-import { getAuth, onAuthStateChanged, User } from 'firebase/auth';
-import { getFirestore, doc, getDoc, getDocFromServer, setDoc } from 'firebase/firestore';
+import { connectAuthEmulator, getAuth, onAuthStateChanged, User } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore, doc, getDoc, getDocFromServer, setDoc } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { UserProfile } from '../types';
 
@@ -9,6 +9,12 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 // CRITICAL: The app will break without firestoreDatabaseId
 export const db = getFirestore(app, (firebaseConfig as any).firestoreDatabaseId);
+
+// Local testing only: `VITE_USE_EMULATORS=true npm run dev` with the Firebase emulators running
+if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === 'true') {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+}
 
 // Error Handling Infrastructure
 export enum OperationType {
@@ -81,6 +87,8 @@ interface FirebaseContextType {
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
+  /** Use a profile that has already been saved */
+  adoptProfile: (profile: UserProfile) => void;
 }
 
 const FirebaseContext = createContext<FirebaseContextType | undefined>(undefined);
@@ -127,7 +135,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <FirebaseContext.Provider value={{ user, profile, loading, signInWithGoogle, signOut, updateProfile }}>
+    <FirebaseContext.Provider value={{ user, profile, loading, signInWithGoogle, signOut, updateProfile, adoptProfile: setProfile }}>
       {children}
     </FirebaseContext.Provider>
   );

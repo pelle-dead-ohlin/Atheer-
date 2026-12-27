@@ -3,14 +3,18 @@ import { Mic, MicOff, Volume2, Loader2, Languages } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { db, OperationType, handleFirestoreError } from './FirebaseProvider';
 import { collection, addDoc } from 'firebase/firestore';
+import { postAsUser } from '../lib/api';
+import { speak } from '../lib/notify';
 
 interface VoiceAssistantProps {
-  onCommand?: (command: string) => void;
+  /** What the person said, in their own words */
+  onTranscript?: (text: string) => void;
+  onEmergency?: () => void;
   profile: any;
   context: any;
 }
 
-export default function VoiceAssistant({ onCommand, profile, context }: VoiceAssistantProps) {
+export default function VoiceAssistant({ onTranscript, onEmergency, profile, context }: VoiceAssistantProps) {
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastResponse, setLastResponse] = useState("");
@@ -45,10 +49,10 @@ export default function VoiceAssistant({ onCommand, profile, context }: VoiceAss
 
     try {
       setLastResponse(lang === 'ar-SA' ? "جارٍ طلب الوصول للميكروفون..." : "Requesting microphone...");
-      
+
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      
+
       const ctx = getAudioContext();
       if (ctx.state === 'suspended') {
         await ctx.resume();
@@ -76,7 +80,7 @@ export default function VoiceAssistant({ onCommand, profile, context }: VoiceAss
       recognitionRef.current.onresult = (event: any) => {
         const result = event.results[event.resultIndex];
         const transcript = result[0].transcript;
-        
+
         if (result.isFinal) {
           setIsListening(false);
           setLastResponse(lang === 'ar-SA' ? `أفكر في: "${transcript}"` : `Thinking about: "${transcript}"`);
@@ -91,7 +95,7 @@ export default function VoiceAssistant({ onCommand, profile, context }: VoiceAss
         console.error("Mic error:", event.error);
         setIsListening(false);
         stopStream();
-        
+
         if (event.error === 'no-speech') {
           setLastResponse(lang === 'ar-SA' ? "لم أسمع شيئاً. حاول مرة أخرى؟" : "I didn't hear anything. Try again?");
         } else if (event.error === 'not-allowed') {
@@ -155,118 +159,89 @@ export default function VoiceAssistant({ onCommand, profile, context }: VoiceAss
   const handleCommand = async (text: string) => {
     setIsProcessing(true);
     setLastResponse(lang === 'ar-SA' ? "أفكر..." : "Thinking...");
+    onTranscript?.(text);
     try {
-      const response = await fetch('/api/gemini/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: text,
-          context: {
-            userProfile: profile,
-            activeReminders: context.reminders,
-            recentLogs: context.healthLogs,
-            language: lang
-          }
-        })
+      const data = await postAsUser<{ text?: string }>('/api/gemini/chat', {
+        message: text,
+        context: { ...context, language: lang }
       });
-      const data = await response.json();
-      let responseText = data.text;
-      
-      if (responseText.startsWith("EMERGENCY_DETECTED: ")) {
-        responseText = responseText.replace("EMERGENCY_DETECTED: ", "");
-        if (onCommand) onCommand("EMERGENCY"); 
-      }
-      
-      const cleanedText = responseText.replace(/EMERGENCY_DETECTED: /g, "").trim();
+      if (!data.text) throw new Error('Empty reply');
+
+      if (data.text.includes("EMERGENCY_DETECTED")) onEmergency?.();
+
+      const cleanedText = data.text.replace(/EMERGENCY_DETECTED:?\s*/g, "").trim();
       setLastResponse(cleanedText);
-      
+
       // Save to history
-      saveToHistory(text, cleanedText);
-      
-      console.log("Requesting TTS for:", cleanedText);
-      const ttsResponse = await fetch('/api/gemini/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          text: cleanedText,
-          language: lang
-        })
-      });
+      saveToHistory(text, cleanedText).catch(() => {}); // already logged
 
-      if (!ttsResponse.ok) {
-        const errorData = await ttsResponse.json();
-        console.error("TTS Fetch Error:", errorData);
-        throw new Error(errorData.error || "TTS failed");
+      // The answer is already on screen, so a speech failure falls back to the device's own voice
+      try {
+        await playReply(cleanedText);
+      } catch (error) {
+        console.error("TTS Error:", error);
+        speak(cleanedText);
       }
-
-      const ttsData = await ttsResponse.json();
-      
-      if (ttsData.audio) {
-        console.log(`TTS audio received (${ttsData.mimeType}), starting playback...`);
-        const ctx = getAudioContext();
-        if (ctx.state === 'suspended') await ctx.resume();
-
-        const binaryString = atob(ttsData.audio);
-        const len = binaryString.length;
-        const bytes = new Uint8Array(len);
-        for (let i = 0; i < len; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
-        }
-        
-        console.log(`Audio bytes decoded: ${len} bytes`);
-        
-        let audioBuffer: AudioBuffer;
-
-        if (ttsData.mimeType && ttsData.mimeType.includes('pcm')) {
-          // Handle Raw PCM
-          const sampleRateMatch = ttsData.mimeType.match(/rate=(\d+)/);
-          const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1]) : 24000;
-          
-          // Ensure even length for Int16
-          const pcmData = len % 2 === 0 ? bytes.buffer : bytes.buffer.slice(0, len - 1);
-          const pcm16 = new Int16Array(pcmData);
-          const float32 = new Float32Array(pcm16.length);
-          for (let i = 0; i < pcm16.length; i++) {
-            float32[i] = pcm16[i] / 32768.0;
-          }
-
-          audioBuffer = ctx.createBuffer(1, float32.length, sampleRate);
-          audioBuffer.getChannelData(0).set(float32);
-          console.log(`Created PCM buffer: ${float32.length} samples at ${sampleRate}Hz`);
-        } else {
-          // Handle Encoded Audio (WAV, MP3, etc.)
-          try {
-            audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
-            console.log(`Decoded audio: ${audioBuffer.duration}s`);
-          } catch (e) {
-            console.error("Failed to decode audio data, trying as raw PCM-16:", e);
-            const pcmData = len % 2 === 0 ? bytes.buffer : bytes.buffer.slice(0, len - 1);
-            const pcm16 = new Int16Array(pcmData);
-            const float32 = new Float32Array(pcm16.length);
-            for (let i = 0; i < pcm16.length; i++) {
-              float32[i] = pcm16[i] / 32768.0;
-            }
-            audioBuffer = ctx.createBuffer(1, float32.length, 24000);
-            audioBuffer.getChannelData(0).set(float32);
-          }
-        }
-
-        const source = ctx.createBufferSource();
-        source.buffer = audioBuffer;
-        source.connect(ctx.destination);
-        source.start();
-        console.log("Playback started.");
-      } else {
-        console.warn("No audio data in TTS response");
-      }
-      
-      if (onCommand) onCommand(responseText);
     } catch (error) {
       console.error("Voice Error:", error);
-      setLastResponse(lang === 'ar-SA' ? "لم أستطع سماعك بوضوح." : "I couldn't hear you clearly.");
+      setLastResponse(lang === 'ar-SA' ? "تعذر الاتصال بأثير. حاول مرة أخرى." : "I couldn't reach Atheer. Please try again.");
     } finally {
       setIsProcessing(false);
     }
+  };
+
+  const playReply = async (text: string) => {
+    const ttsData = await postAsUser<{ audio?: string; mimeType?: string }>('/api/gemini/tts', { text });
+    if (!ttsData.audio) throw new Error('No audio in reply');
+
+    const ctx = getAudioContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+
+    const binaryString = atob(ttsData.audio);
+    const len = binaryString.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+
+    let audioBuffer: AudioBuffer;
+
+    if (ttsData.mimeType && ttsData.mimeType.includes('pcm')) {
+      // Handle Raw PCM
+      const sampleRateMatch = ttsData.mimeType.match(/rate=(\d+)/);
+      const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1]) : 24000;
+
+      // Ensure even length for Int16
+      const pcmData = len % 2 === 0 ? bytes.buffer : bytes.buffer.slice(0, len - 1);
+      const pcm16 = new Int16Array(pcmData);
+      const float32 = new Float32Array(pcm16.length);
+      for (let i = 0; i < pcm16.length; i++) {
+        float32[i] = pcm16[i] / 32768.0;
+      }
+
+      audioBuffer = ctx.createBuffer(1, float32.length, sampleRate);
+      audioBuffer.getChannelData(0).set(float32);
+    } else {
+      // Handle Encoded Audio (WAV, MP3, etc.)
+      try {
+        audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+      } catch (e) {
+        console.error("Failed to decode audio data, trying as raw PCM-16:", e);
+        const pcmData = len % 2 === 0 ? bytes.buffer : bytes.buffer.slice(0, len - 1);
+        const pcm16 = new Int16Array(pcmData);
+        const float32 = new Float32Array(pcm16.length);
+        for (let i = 0; i < pcm16.length; i++) {
+          float32[i] = pcm16[i] / 32768.0;
+        }
+        audioBuffer = ctx.createBuffer(1, float32.length, 24000);
+        audioBuffer.getChannelData(0).set(float32);
+      }
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(ctx.destination);
+    source.start();
   };
 
   return (
@@ -299,10 +274,10 @@ export default function VoiceAssistant({ onCommand, profile, context }: VoiceAss
             onClick={isListening ? stopListening : startListening}
             disabled={isProcessing}
             className={`relative w-24 h-24 rounded-full flex items-center justify-center shadow-2xl transition-all transform active:scale-95 z-10 ${
-              isListening 
-                ? 'bg-red-500 scale-110 shadow-red-500/50' 
-                : isProcessing 
-                  ? 'bg-gray-400' 
+              isListening
+                ? 'bg-red-500 scale-110 shadow-red-500/50'
+                : isProcessing
+                  ? 'bg-gray-400'
                   : 'bg-editorial-accent hover:bg-black'
             }`}
           >
@@ -322,7 +297,7 @@ export default function VoiceAssistant({ onCommand, profile, context }: VoiceAss
           </button>
         </div>
       </div>
-      
+
       <p className="mt-4 editorial-caps text-editorial-accent bg-white/50 backdrop-blur-md px-5 py-2 rounded-full border border-editorial-accent/10 shadow-sm">
         {isListening ? (lang === 'ar-SA' ? "أنا أسمع..." : "Listening...") : (lang === 'ar-SA' ? "المس للتحدث إلى أثير" : "Tap to speak to Atheer")}
       </p>

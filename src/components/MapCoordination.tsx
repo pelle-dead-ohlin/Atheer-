@@ -1,4 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
+import { formatDistanceToNow } from 'date-fns';
+import { closestTo, isFresh, Point } from '../lib/care';
 import { APIProvider, Map, AdvancedMarker } from '@vis.gl/react-google-maps';
 import { UserProfile, UserLocation } from '../types';
 import { MapPin, User, AlertCircle, Radio, ZoomIn, ZoomOut, Compass, RefreshCw, Key, ShieldAlert, CheckCircle2, HelpCircle } from 'lucide-react';
@@ -11,13 +13,19 @@ const isValidKeyFormat = (key: string) => {
   return clean.startsWith('AIza') && clean.length > 20;
 };
 
-interface MapCoordinationProps {
-  elderlyLocation?: { lat: number; lng: number };
-  familyMembers: UserProfile[];
-  liveLocations?: UserLocation[];
+export interface ElderlyLocation extends Point {
+  updatedAt: string;
 }
 
-export default function MapCoordination({ elderlyLocation, familyMembers, liveLocations = [] }: MapCoordinationProps) {
+interface MapCoordinationProps {
+  elderlyLocation?: ElderlyLocation;
+  elderlyName?: string;
+  familyMembers: UserProfile[]; // everyone except the elderly person
+  liveLocations?: UserLocation[];
+  now: Date;
+}
+
+export default function MapCoordination({ elderlyLocation, elderlyName = 'Elderly relative', familyMembers, liveLocations = [], now }: MapCoordinationProps) {
   // Catch Google Maps authentications failures (e.g. InvalidKeyMapError) on-the-fly
   const [mapAuthError, setMapAuthError] = useState(false);
 
@@ -25,7 +33,7 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
   const [localKeyOverride, setLocalKeyOverride] = useState(() => {
     return localStorage.getItem('atheer_maps_key_override') || '';
   });
-  
+
   const activeKey = (localKeyOverride.trim() || SYSTEM_API_KEY.trim());
   const hasValidFormat = isValidKeyFormat(activeKey);
 
@@ -35,7 +43,7 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
   // Install global hook to catch Maps auth errors automatically
   useEffect(() => {
     const originalGmAuthFailure = (window as any).gm_authFailure;
-    
+
     (window as any).gm_authFailure = () => {
       console.warn("Google Maps Authentication Failure detected (InvalidKeyMapError). Safely falling back to the local Radar Grid.");
       setMapAuthError(true);
@@ -80,27 +88,32 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
       setUseSimulated(true);
     }
   };
-  
-  // Simulated map coordinate state
-  const targetLat = elderlyLocation?.lat || 25.2048;
-  const targetLng = elderlyLocation?.lng || 55.2708;
 
   // Combine static member locations with live locations
   const displayLocations = familyMembers.reduce((acc: any[], member) => {
     const live = liveLocations.find(l => l.userId === member.uid);
     if (live) {
-      acc.push({ ...live, isLive: true });
+      acc.push({ ...live, isLive: isFresh(live.updatedAt, now) });
     } else if (member.lastLocation) {
-      acc.push({ 
-        userId: member.uid, 
-        displayName: member.displayName, 
-        lat: member.lastLocation.lat, 
+      acc.push({
+        userId: member.uid,
+        displayName: member.displayName,
+        lat: member.lastLocation.lat,
         lng: member.lastLocation.lng,
-        isLive: false 
+        isLive: false
       });
     }
     return acc;
   }, []);
+
+  // Centre on the elderly person, or on the family until that location is known
+  const center: Point | undefined = elderlyLocation || displayLocations[0];
+  const targetLat = center?.lat ?? 25.2048;
+  const targetLng = center?.lng ?? 55.2708;
+  const elderlyIsLive = !!elderlyLocation && isFresh(elderlyLocation.updatedAt, now);
+  const elderlyLabel = elderlyLocation && !elderlyIsLive
+    ? `${elderlyName}, seen ${formatDistanceToNow(new Date(elderlyLocation.updatedAt), { addSuffix: true })}`
+    : elderlyName;
 
   // Zoom level state (default 1 means 10km grid matches ~160px)
   const [zoom, setZoom] = useState(1);
@@ -131,10 +144,10 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
   };
 
   // Convert lat/lng to local viewport center-offset coordinate
-  // 1 degree latitude ~ 111 km. 1 degree longitude ~ 100 km (at Dubai latitude)
+  // 1 degree latitude ~ 111 km; longitude degrees shrink away from the equator
   const latToKm = 111;
-  const lngToKm = 100;
-  
+  const lngToKm = 111 * Math.cos(targetLat * Math.PI / 180);
+
   // Base scale: 1km is represented by 40 pixels at zoom level 1
   const baseScale = 40;
   const scale = baseScale * zoom;
@@ -162,7 +175,7 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
             Response & Coordination Hub
           </h3>
           <p className="text-[10px] text-gray-400 font-mono">
-            {useSimulated ? "SIMULATED COORDINATE RADER" : "LIVE GOOGLE MAPS SERVICE"}
+            {useSimulated ? "DISTANCE RADAR" : "GOOGLE MAPS"}
           </p>
         </div>
 
@@ -193,11 +206,16 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
 
       {/* Main Map Body */}
       <div className="flex-1 relative overflow-hidden" ref={containerRef}>
+        {!elderlyLocation && (
+          <p className="absolute top-4 left-4 right-4 z-20 max-w-md mx-auto bg-white border border-editorial-accent/20 rounded-2xl p-4 text-sm text-center shadow-md">
+            {elderlyName} isn't sharing a location. They can turn on "Share my location" on their own screen.
+          </p>
+        )}
         {useSimulated ? (
           /* ====================================================================== */
           /* BEAUTIFULLY DESIGNED SIMULATED RADER MAP FALLBACK                      */
           /* ====================================================================== */
-          <div 
+          <div
             className="w-full h-full bg-[#faf9f6] relative select-none cursor-grab active:cursor-grabbing overflow-hidden"
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
@@ -212,8 +230,8 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
                 <div className="text-[10.5px] leading-relaxed">
                   <p className="font-bold font-serif italic text-xs mb-0.5 text-amber-950">Seamless Radar Fallback Active</p>
                   <p className="text-amber-800">
-                    We detected a Google Maps key authentication error (<code>InvalidKeyMapError</code>) on your browser. 
-                    The safe, zero-latency <strong>Simulated Radar Grid</strong> has been activated automatically so your care tracking is never disabled.
+                    We detected a Google Maps key authentication error (<code>InvalidKeyMapError</code>) on your browser.
+                    The <strong>Radar Grid</strong> is showing the same locations by distance instead.
                   </p>
                 </div>
               </div>
@@ -250,7 +268,7 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
                     }}
                   >
                     {/* Ring distance label */}
-                    <span 
+                    <span
                       className="absolute top-1 text-[9px] font-mono tracking-wider text-editorial-accent/40 font-semibold"
                       style={{ transform: `translateY(-${radiusPx}px)` }}
                     >
@@ -261,40 +279,26 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
               })}
             </div>
 
-            {/* Simulated Street Guide (Dynamic Vector Lines representing Dubai highways/grid) */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ transform: 'none' }}>
-              <g stroke="rgba(141, 110, 80, 0.08)" strokeWidth="2.5" fill="none">
-                {/* Horizontal simulated roadway */}
-                <path d={`M -5000 ${200 + pan.y} L 5000 ${200 + pan.y}`} />
-                <path d={`M -5000 ${-200 + pan.y} L 5000 ${-200 + pan.y}`} strokeWidth="1.5" strokeDasharray="5,5" />
-                {/* Vertical simulated roadway */}
-                <path d={`M ${150 + pan.x} -5000 L ${150 + pan.x} 5000`} />
-                <path d={`M ${-250 + pan.x} -5000 L ${-250 + pan.x} 5000`} strokeWidth="1.5" strokeDasharray="5,5" />
-              </g>
-            </svg>
-
             {/* Target Marker: Elderly Relative */}
-            {(() => {
-              const pos = getCanvasCoords(targetLat, targetLng);
+            {elderlyLocation && (() => {
+              const pos = getCanvasCoords(elderlyLocation.lat, elderlyLocation.lng);
               return (
-                <div 
-                  className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                <div
+                  className="absolute left-1/2 top-1/2 z-10"
                   style={{ transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))` }}
                 >
                   <div className="relative group flex flex-col items-center">
                     {/* Pulse Rings */}
-                    <div className="absolute -inset-4 rounded-full bg-emerald-500/10 animate-ping" />
-                    <div className="absolute -inset-8 rounded-full bg-emerald-500/5 animate-pulse" />
-                    
+                    {elderlyIsLive && <div className="absolute -inset-4 rounded-full bg-emerald-500/10 animate-ping" />}
+
                     {/* Visual Button Marker */}
-                    <div className="bg-emerald-600 p-2.5 rounded-full border-2 border-white shadow-md text-white transition-transform duration-300 hover:scale-110 flex items-center justify-center">
+                    <div className={`${elderlyIsLive ? 'bg-emerald-600' : 'bg-gray-500'} p-2.5 rounded-full border-2 border-white shadow-md text-white transition-transform duration-300 hover:scale-110 flex items-center justify-center`}>
                       <User className="w-5 h-5" />
                     </div>
 
                     {/* Popover Title banner */}
                     <div className="absolute top-11 bg-emerald-950/90 text-white font-serif italic text-xs px-2.5 py-1 rounded-full shadow-lg border border-emerald-400/20 flex items-center gap-1 whitespace-nowrap">
-                      <span>Elderly Hub</span>
-                      <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-ping" />
+                      <span>{elderlyLabel}</span>
                     </div>
                   </div>
                 </div>
@@ -305,16 +309,16 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
             {displayLocations.map((loc) => {
               const pos = getCanvasCoords(loc.lat, loc.lng);
               return (
-                <div 
+                <div
                   key={loc.userId}
-                  className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                  className="absolute left-1/2 top-1/2 z-10"
                   style={{ transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))` }}
                 >
                   <div className="relative group flex flex-col items-center">
                     {loc.isLive && (
                       <div className="absolute -inset-3 rounded-full bg-amber-500/20 animate-ping" />
                     )}
-                    
+
                     <div className={`p-2 rounded-full border-2 border-white shadow-md text-white flex items-center justify-center transition-transform hover:scale-110 ${
                       loc.isLive ? 'bg-amber-500' : 'bg-blue-500'
                     }`}>
@@ -334,32 +338,31 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
             {/* Bottom-left Radar Coordinates telemetry overlay */}
             <div className="absolute bottom-6 left-6 bg-white/95 border border-editorial-accent/15 px-4 py-3 rounded-2xl shadow-sm z-10 font-mono text-[10px] space-y-1">
               <p className="font-bold text-editorial-accent mb-0.5 border-b border-gray-100 pb-1 flex items-center gap-1">
-                <span className="inline-block w-2-h-2 bg-amber-500 rounded-full animate-ping" />
-                RADAR GRID (ACTIVE)
+                RADAR GRID
               </p>
-              <p className="text-gray-500"><span className="text-gray-700 font-bold">Center:</span> {targetLat.toFixed(4)}°N, {targetLng.toFixed(4)}°E</p>
+              {center && <p className="text-gray-500"><span className="text-gray-700 font-bold">Center:</span> {targetLat.toFixed(4)}, {targetLng.toFixed(4)}</p>}
               <p className="text-gray-500"><span className="text-gray-700 font-bold">Scale:</span> 1 KM = {scale.toFixed(0)}px</p>
               <p className="text-gray-500"><span className="text-gray-700 font-bold">Zoom:</span> {(zoom * 100).toFixed(0)}%</p>
             </div>
 
             {/* Bottom-right interactive controls */}
             <div className="absolute bottom-6 right-6 flex flex-col gap-2 z-10">
-              <button 
-                onClick={zoomIn} 
+              <button
+                onClick={zoomIn}
                 className="w-10 h-10 bg-white hover:bg-gray-50 border border-editorial-accent/10 rounded-xl shadow-md flex items-center justify-center text-gray-700 active:scale-95 transition"
                 title="Zoom In"
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
-              <button 
-                onClick={zoomOut} 
+              <button
+                onClick={zoomOut}
                 className="w-10 h-10 bg-white hover:bg-gray-50 border border-editorial-accent/10 rounded-xl shadow-md flex items-center justify-center text-gray-700 active:scale-95 transition"
                 title="Zoom Out"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
-              <button 
-                onClick={resetMap} 
+              <button
+                onClick={resetMap}
                 className="w-10 h-10 bg-white hover:bg-gray-50 border border-editorial-accent/10 rounded-xl shadow-md flex items-center justify-center text-gray-700 active:scale-95 transition"
                 title="Recenter Map"
               >
@@ -375,23 +378,24 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
             <div className="flex-1 min-h-[300px] relative">
               <APIProvider apiKey={activeKey} version="weekly">
                 <Map
-                  defaultCenter={elderlyLocation || { lat: 25.2048, lng: 55.2708 }} 
+                  key={center ? 'located' : 'default'} // recentre once the first location arrives
+                  defaultCenter={{ lat: targetLat, lng: targetLng }}
                   defaultZoom={11}
                   mapId="ATHEER_CARE_MAP"
                   internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
                   style={{ width: '100%', height: '100%' }}
                 >
                   {elderlyLocation && (
-                    <AdvancedMarker position={elderlyLocation} title="Elderly Relative">
-                      <div className="bg-emerald-500 p-2 rounded-full border-2 border-white shadow-lg">
+                    <AdvancedMarker position={elderlyLocation} title={elderlyLabel}>
+                      <div className={`${elderlyIsLive ? 'bg-emerald-500' : 'bg-gray-500'} p-2 rounded-full border-2 border-white shadow-lg`}>
                         <User className="text-white w-6 h-6" />
                       </div>
                     </AdvancedMarker>
                   )}
 
                   {displayLocations.map((loc) => (
-                    <AdvancedMarker 
-                      key={loc.userId} 
+                    <AdvancedMarker
+                      key={loc.userId}
                       position={{ lat: loc.lat, lng: loc.lng }}
                       title={`${loc.displayName}${loc.isLive ? ' (Live)' : ''}`}
                     >
@@ -498,7 +502,7 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
                   onClick={() => setUseSimulated(true)}
                   className="w-full py-2 bg-editorial-accent text-white text-xs font-serif italic rounded-xl hover:bg-editorial-ink transition shadow-sm"
                 >
-                  🚀 Switch to Simulated Radar Grid
+                  Switch to Radar Grid
                 </button>
               </div>
             </div>
@@ -509,67 +513,25 @@ export default function MapCoordination({ elderlyLocation, familyMembers, liveLo
   );
 }
 
-export function DistanceCalculator({ target, origins, liveLocations = [] }: { target: { lat: number, lng: number }, origins: UserProfile[], liveLocations?: UserLocation[] }) {
-  const [closest, setClosest] = useState<UserProfile | null>(null);
-  const [isLive, setIsLive] = useState(false);
+export function ClosestResponder({ target, liveLocations, now }: { target?: Point; liveLocations: UserLocation[]; now: Date }) {
+  const closest = target && closestTo(target, liveLocations);
 
-  useEffect(() => {
-    const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-      const R = 6371; // km
-      const dLat = (lat2 - lat1) * Math.PI / 180;
-      const dLon = (lon2 - lon1) * Math.PI / 180;
-      const a = 
-        Math.sin(dLat/2) * Math.sin(dLat/2) +
-        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-        Math.sin(dLon/2) * Math.sin(dLon/2);
-      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-      return R * c;
-    };
+  if (!closest) {
+    return (
+      <p className="text-sm text-gray-500">
+        {target ? 'No family member is sharing their location.' : 'Waiting for a location to measure from.'}
+      </p>
+    );
+  }
 
-    let minDist = Infinity;
-    let closestUser = null;
-    let foundLive = false;
-
-    origins.forEach(m => {
-      const live = liveLocations.find(l => l.userId === m.uid);
-      const loc = live ? { lat: live.lat, lng: live.lng } : m.lastLocation;
-      
-      if (loc) {
-        const d = calculateDistance(target.lat, target.lng, loc.lat, loc.lng);
-        if (d < minDist) {
-          minDist = d;
-          closestUser = m;
-          foundLive = !!live;
-        }
-      }
-    });
-
-    setClosest(closestUser);
-    setIsLive(foundLive);
-  }, [target, origins, liveLocations]);
-
-  if (!closest) return null;
-
+  const { location, km } = closest;
   return (
-    <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl flex items-start gap-4">
-      <div className="relative">
-        <AlertCircle className="text-amber-600 w-6 h-6 flex-shrink-0 mt-1" />
-        {isLive && (
-          <span className="absolute -top-1 -right-1 flex h-3 w-3">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
-          </span>
-        )}
-      </div>
-      <div>
-        <p className="text-amber-900 font-semibold mb-1 flex items-center gap-2">
-          Response Coordination
-          {isLive && <span className="text-[10px] bg-amber-500 text-white px-1.5 py-0.5 rounded uppercase tracking-tighter">Live</span>}
-        </p>
-        <p className="text-amber-700 text-sm">
-          <span className="font-bold">{closest.displayName}</span> is currently the closest family member to the care location.
-        </p>
-      </div>
+    <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl">
+      <p className="text-amber-900 font-semibold">{location.displayName}</p>
+      <p className="text-amber-700 text-sm">
+        {km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} away in a straight line
+        {!isFresh(location.updatedAt, now) && `, last seen ${formatDistanceToNow(new Date(location.updatedAt), { addSuffix: true })}`}
+      </p>
     </div>
   );
 }
