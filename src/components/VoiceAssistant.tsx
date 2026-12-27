@@ -1,306 +1,54 @@
-import { useState, useRef } from 'react';
-import { Mic, MicOff, Volume2, Loader2, Languages } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import { db, OperationType, handleFirestoreError } from './FirebaseProvider';
-import { collection, addDoc } from 'firebase/firestore';
-import { postAsUser } from '../lib/api';
-import { speak } from '../lib/notify';
+import { Mic } from 'lucide-react';
+import { useVoice } from '../hooks/useVoice';
+import { useLanguage } from '../lib/language';
+import { UserProfile } from '../types';
+import { column, Panel } from './Frame';
+import { Card } from './ui';
+import VoiceHistory, { Talk } from './VoiceHistory';
 
-interface VoiceAssistantProps {
-  /** What the person said, in their own words */
-  onTranscript?: (text: string) => void;
-  onEmergency?: () => void;
-  profile: any;
-  context: any;
-}
+const LANGUAGES = [['ar', 'العربية'], ['en', 'English']] as const;
 
-export default function VoiceAssistant({ onTranscript, onEmergency, profile, context }: VoiceAssistantProps) {
-  const [isListening, setIsListening] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [lastResponse, setLastResponse] = useState("");
-  const [lang, setLang] = useState(profile?.preferences?.language || 'ar-SA');
-  const recognitionRef = useRef<any>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+/** Talking to Atheer. The listening itself is in useVoice, so that it can start with the tap that opens this. */
+export default function VoiceAssistant({ voice, profile, members, now, urgent, onClose }: {
+  voice: ReturnType<typeof useVoice>;
+  profile: UserProfile;
+  members: UserProfile[];
+  now: Date;
+  urgent?: string;
+  onClose: () => void;
+}) {
+  const { w, voiceLang, setVoiceLang } = useLanguage();
+  const { state, problem, heard, answer, start, stop } = voice;
+  const listening = state === 'listening' || state === 'waiting', label = listening ? w.talk.stop : w.talk.start;
 
-  const getAudioContext = () => {
-    if (!audioContextRef.current) {
-      audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
-    }
-    return audioContextRef.current;
-  };
-
-  const toggleLanguage = () => {
-    setLang((prev: string) => prev === 'en-US' ? 'ar-SA' : 'en-US');
-  };
-
-  const startListening = async () => {
-    if (isListening) {
-      stopListening();
-      return;
-    }
-    if (isProcessing) return;
-
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      alert("Speech recognition is not supported in this browser. Please use Chrome or Edge.");
-      return;
-    }
-
-    try {
-      setLastResponse(lang === 'ar-SA' ? "جارٍ طلب الوصول للميكروفون..." : "Requesting microphone...");
-
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-
-      const ctx = getAudioContext();
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
-      }
-
-      setIsListening(true);
-
-      if (recognitionRef.current) {
-        try { recognitionRef.current.abort(); } catch (e) {}
-      }
-
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.continuous = false;
-      recognitionRef.current.interimResults = true;
-      recognitionRef.current.lang = lang;
-
-      recognitionRef.current.onstart = () => {
-        setLastResponse(lang === 'ar-SA' ? "أنا أسمعك الآن..." : "Ready. I'm listening...");
-      };
-
-      recognitionRef.current.onspeechstart = () => {
-        setLastResponse(lang === 'ar-SA' ? "أسمعك..." : "Hearing...");
-      };
-
-      recognitionRef.current.onresult = (event: any) => {
-        const result = event.results[event.resultIndex];
-        const transcript = result[0].transcript;
-
-        if (result.isFinal) {
-          setIsListening(false);
-          setLastResponse(lang === 'ar-SA' ? `أفكر في: "${transcript}"` : `Thinking about: "${transcript}"`);
-          handleCommand(transcript);
-          stopStream();
-        } else {
-          setLastResponse(lang === 'ar-SA' ? `أسمع: "${transcript}"` : `Hearing: "${transcript}"`);
-        }
-      };
-
-      recognitionRef.current.onerror = (event: any) => {
-        console.error("Mic error:", event.error);
-        setIsListening(false);
-        stopStream();
-
-        if (event.error === 'no-speech') {
-          setLastResponse(lang === 'ar-SA' ? "لم أسمع شيئاً. حاول مرة أخرى؟" : "I didn't hear anything. Try again?");
-        } else if (event.error === 'not-allowed') {
-          setLastResponse(lang === 'ar-SA' ? "تم رفض الإذن باستخدام الميكروفون." : "Microphone permission denied.");
-        } else if (event.error === 'network') {
-          setLastResponse(lang === 'ar-SA' ? "خطأ في الشبكة." : "Network error during recognition.");
-        } else {
-          setLastResponse(lang === 'ar-SA' ? `خطأ: ${event.error}` : `Voice error: ${event.error}`);
-        }
-      };
-
-      recognitionRef.current.onend = () => {
-        setIsListening(false);
-        stopStream();
-      };
-
-      recognitionRef.current.start();
-    } catch (err: any) {
-      console.error("Mic startup failed:", err);
-      setIsListening(false);
-      stopStream();
-      if (err.name === 'NotAllowedError') {
-        setLastResponse(lang === 'ar-SA' ? "تم رفض الوصول للميكروفون." : "Mic access was denied.");
-      } else {
-        setLastResponse(lang === 'ar-SA' ? "تعذر تشغيل الميكروفون." : "Could not start microphone.");
-      }
-    }
-  };
-
-  const stopStream = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => track.stop());
-      streamRef.current = null;
-    }
-  };
-
-  const stopListening = () => {
-    if (recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch (e) {}
-    }
-    stopStream();
-    setIsListening(false);
-  };
-
-  const saveToHistory = async (userText: string, aiResponse: string) => {
-    if (!profile?.familyId || !profile?.uid) return;
-    const path = `families/${profile.familyId}/voiceHistory`;
-    try {
-      await addDoc(collection(db, path), {
-        userId: profile.uid,
-        userText,
-        aiResponse,
-        timestamp: new Date().toISOString(),
-        language: lang
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, path);
-    }
-  };
-
-  const handleCommand = async (text: string) => {
-    setIsProcessing(true);
-    setLastResponse(lang === 'ar-SA' ? "أفكر..." : "Thinking...");
-    onTranscript?.(text);
-    try {
-      const data = await postAsUser<{ text?: string }>('/api/gemini/chat', {
-        message: text,
-        context: { ...context, language: lang }
-      });
-      if (!data.text) throw new Error('Empty reply');
-
-      if (data.text.includes("EMERGENCY_DETECTED")) onEmergency?.();
-
-      const cleanedText = data.text.replace(/EMERGENCY_DETECTED:?\s*/g, "").trim();
-      setLastResponse(cleanedText);
-
-      // Save to history
-      saveToHistory(text, cleanedText).catch(() => {}); // already logged
-
-      // The answer is already on screen, so a speech failure falls back to the device's own voice
-      try {
-        await playReply(cleanedText);
-      } catch (error) {
-        console.error("TTS Error:", error);
-        speak(cleanedText);
-      }
-    } catch (error) {
-      console.error("Voice Error:", error);
-      setLastResponse(lang === 'ar-SA' ? "تعذر الاتصال بأثير. حاول مرة أخرى." : "I couldn't reach Atheer. Please try again.");
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const playReply = async (text: string) => {
-    const ttsData = await postAsUser<{ audio?: string; mimeType?: string }>('/api/gemini/tts', { text });
-    if (!ttsData.audio) throw new Error('No audio in reply');
-
-    const ctx = getAudioContext();
-    if (ctx.state === 'suspended') await ctx.resume();
-
-    const binaryString = atob(ttsData.audio);
-    const len = binaryString.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-
-    let audioBuffer: AudioBuffer;
-
-    if (ttsData.mimeType && ttsData.mimeType.includes('pcm')) {
-      // Handle Raw PCM
-      const sampleRateMatch = ttsData.mimeType.match(/rate=(\d+)/);
-      const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1]) : 24000;
-
-      // Ensure even length for Int16
-      const pcmData = len % 2 === 0 ? bytes.buffer : bytes.buffer.slice(0, len - 1);
-      const pcm16 = new Int16Array(pcmData);
-      const float32 = new Float32Array(pcm16.length);
-      for (let i = 0; i < pcm16.length; i++) {
-        float32[i] = pcm16[i] / 32768.0;
-      }
-
-      audioBuffer = ctx.createBuffer(1, float32.length, sampleRate);
-      audioBuffer.getChannelData(0).set(float32);
-    } else {
-      // Handle Encoded Audio (WAV, MP3, etc.)
-      try {
-        audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
-      } catch (e) {
-        console.error("Failed to decode audio data, trying as raw PCM-16:", e);
-        const pcmData = len % 2 === 0 ? bytes.buffer : bytes.buffer.slice(0, len - 1);
-        const pcm16 = new Int16Array(pcmData);
-        const float32 = new Float32Array(pcm16.length);
-        for (let i = 0; i < pcm16.length; i++) {
-          float32[i] = pcm16[i] / 32768.0;
-        }
-        audioBuffer = ctx.createBuffer(1, float32.length, 24000);
-        audioBuffer.getChannelData(0).set(float32);
-      }
-    }
-
-    const source = ctx.createBufferSource();
-    source.buffer = audioBuffer;
-    source.connect(ctx.destination);
-    source.start();
-  };
-
-  return (
-    <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center">
-      <AnimatePresence>
-        {lastResponse && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className={`mb-8 p-8 bg-white/90 backdrop-blur-xl rounded-[32px] shadow-2xl max-w-sm text-center border border-editorial-accent/10 ${lang === 'ar-SA' ? 'rtl' : 'ltr'}`}
-          >
-            <p className="text-editorial-ink font-serif italic text-lg leading-relaxed">{lastResponse}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="flex items-center gap-6">
-        <button
-          onClick={toggleLanguage}
-          className="w-12 h-12 rounded-full bg-white shadow-lg flex items-center justify-center text-editorial-accent border border-editorial-accent/10 hover:bg-black hover:text-white transition-all transform active:scale-90"
-          title={lang === 'ar-SA' ? "Switch to English" : "التبديل إلى العربية"}
-        >
-          <Languages className="w-6 h-6" />
-        </button>
-
-        <div className="relative group">
-          <div className={`absolute -inset-4 bg-editorial-accent/20 rounded-full blur-xl transition-all duration-1000 ${isListening ? 'scale-150 opacity-100' : 'scale-100 opacity-0 group-hover:opacity-50'}`}></div>
-          <button
-            onClick={isListening ? stopListening : startListening}
-            disabled={isProcessing}
-            className={`relative w-24 h-24 rounded-full flex items-center justify-center shadow-2xl transition-all transform active:scale-95 z-10 ${
-              isListening
-                ? 'bg-red-500 scale-110 shadow-red-500/50'
-                : isProcessing
-                  ? 'bg-gray-400'
-                  : 'bg-editorial-accent hover:bg-black'
-            }`}
-          >
-            {isProcessing ? (
-              <Loader2 className="w-10 h-10 text-white animate-spin" />
-            ) : isListening ? (
-              <div className="relative">
-                <MicOff className="w-10 h-10 text-white" />
-                <div className="absolute inset-0 animate-ping bg-white/20 rounded-full scale-150"></div>
-              </div>
-            ) : (
-              <div className="relative">
-                <Mic className="w-10 h-10 text-white" />
-                {lang === 'ar-SA' && <span className="absolute -top-1 -right-1 flex h-3 w-3"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span><span className="relative inline-flex rounded-full h-3 w-3 bg-white"></span></span>}
-              </div>
-            )}
-          </button>
-        </div>
+  const foot = (
+    <div className="flex flex-col items-center gap-1 pt-2 pb-0.5 text-center short:flex-row short:justify-center short:gap-6 short:pt-0 short:text-start">
+      <button data-first type="button" aria-label={label} disabled={state === 'thinking'} onClick={listening ? stop : start} className="relative grid size-34 place-items-center rounded-full">
+        <span aria-hidden className={`absolute inset-0 rounded-full border border-edge/50 ${state === 'listening' ? 'ringing' : ''}`}><span className="absolute inset-2.5 rounded-full border border-edge" /></span>
+        <span className={`relative grid size-23 place-items-center rounded-full bg-olive text-on-olive ${state === 'thinking' ? 'opacity-60' : ''}`}><Mic aria-hidden className="size-10" /></span>
+      </button>
+      <div>
+        <p role="status" className="serif-23 text-balance slanted">{problem ? w.talk[problem] : w.talk[state]}</p>
+        <p className="mt-1 t-17 text-soft">{state === 'thinking' ? '\u00A0' : label}</p>
       </div>
-
-      <p className="mt-4 editorial-caps text-editorial-accent bg-white/50 backdrop-blur-md px-5 py-2 rounded-full border border-editorial-accent/10 shadow-sm">
-        {isListening ? (lang === 'ar-SA' ? "أنا أسمع..." : "Listening...") : (lang === 'ar-SA' ? "المس للتحدث إلى أثير" : "Tap to speak to Atheer")}
-      </p>
     </div>
+  );
+  return (
+    <Panel title={w.talkTo} urgent={urgent} foot={foot} onClose={onClose}>
+      <div className={`${column} flex flex-col gap-4.5 pt-5 pb-7`}>
+        <fieldset className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2.5">
+          <legend className="float-start t-18 font-semibold">{w.speakIn}</legend>
+          <div className="ms-auto flex gap-0.5 rounded-full border border-edge p-[3px]">
+            {LANGUAGES.map(([code, name]) => (
+              <label key={code} lang={code} className={`grid min-h-12 place-items-center rounded-full px-4.5 t-17 font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ink ${voiceLang === code ? 'bg-olive text-on-olive' : ''}`}>
+                <input type="radio" name="voice" checked={voiceLang === code} onChange={() => setVoiceLang(code)} className="sr-only" />{name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div aria-live="polite">{heard && <Card className="px-4.5 py-4"><Talk question={heard} answer={answer?.text} /></Card>}</div>
+        <VoiceHistory familyId={profile.familyId} me={profile.uid} members={members} now={now} except={answer?.id} />
+      </div>
+    </Panel>
   );
 }

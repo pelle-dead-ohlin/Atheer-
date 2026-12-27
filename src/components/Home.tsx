@@ -1,0 +1,202 @@
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { useDeviceAlerts, useNow } from '../hooks/useDeviceAlerts';
+import { useFamily } from '../hooks/useFamily';
+import { useHelpCall } from '../hooks/useHelpCall';
+import { useLiveLocation } from '../hooks/useLiveLocation';
+import { useReminderAlarm } from '../hooks/useReminderAlarm';
+import { useVoice } from '../hooks/useVoice';
+import {
+  addHealthLog, addReminder, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteReminder, EMERGENCY_CALLS, undoReminder,
+} from '../lib/actions';
+import { careClock, deviceTimeZone, needsSomeone, Person, ReminderView, viewReminders, whereEveryoneIs } from '../lib/care';
+import { useLanguage } from '../lib/language';
+import { chime, showNotification } from '../lib/notify';
+import { EmergencyAlert, HealthLog, UserProfile, UserRole } from '../types';
+import { useAsk } from './Ask';
+import ElderHome from './ElderHome';
+import HelpDialog, { helpTitle } from './EmergencyPanel';
+import FamilyChat from './FamilyChat';
+import FamilyHome from './FamilyHome';
+import FamilyPanel from './FamilyPanel';
+import { useFirebase } from './FirebaseProvider';
+import { Loading } from './Frame';
+import { MapPanel } from './MapCoordination';
+import { NoteForm, NotesPanel, words } from './Notes';
+import ReminderAlerts from './ReminderAlerts';
+import ReminderForm from './ReminderForm';
+import { ReminderActions } from './Schedule';
+import { Initial } from './ui';
+import VoiceAssistant from './VoiceAssistant';
+
+type PanelName = 'chat' | 'talk' | 'family' | 'map' | 'notes' | 'note' | 'add';
+
+/** What both home screens are drawn from */
+export interface HomeProps {
+  profile: UserProfile;
+  /** The person this screen is about. Nobody, until they have joined the family. */
+  caredFor?: UserProfile;
+  members: UserProfile[];
+  people: Person[];
+  reminders: ReminderView[];
+  logs: HealthLog[];
+  alerts: EmergencyAlert[];
+  loaded: boolean;
+  now: Date;
+  location: ReturnType<typeof useLiveLocation>;
+  actions: ReminderActions;
+  familyTitle: string;
+  /** The round initial at the top, which opens the family panel */
+  avatar: ReactNode;
+  open: (panel: PanelName) => void;
+  talk: () => void;
+}
+
+const DOUBLE_TAP_MS = 600;
+
+/** Everything for someone who is signed in and in a family: their data, their home screen, and what opens over it. */
+export default function Home({ profile, deviceAlerts }: { profile: UserProfile; deviceAlerts: ReturnType<typeof useDeviceAlerts> }) {
+  const { signOut, updateProfile } = useFirebase();
+  const { w } = useLanguage();
+  const { ask, save } = useAsk();
+  const now = useNow();
+  const location = useLiveLocation(profile);
+  const { family, members, reminders: allReminders, logs: allLogs, alerts, loaded } = useFamily(profile.familyId);
+  const [panel, setPanel] = useState<{ name: PanelName; openedAt: number } | null>(null);
+  const [chosen, setChosen] = useState('');
+
+  // Who this screen is about: the elderly person using it, or the one a family member picked
+  const isElderly = profile.role === UserRole.ELDERLY;
+  const elders = members.filter(m => m.role === UserRole.ELDERLY);
+  const caredFor = isElderly ? profile : elders.find(m => m.uid === chosen) || elders[0];
+  const zone = isElderly ? deviceTimeZone() : caredFor?.preferences?.timeZone;
+  const clock = careClock(now, zone);
+  // A family can have two elderly people: never show, or sound, one person's medicine as the other's
+  const reminders = viewReminders(allReminders.filter(r => r.elderlyId === caredFor?.uid), clock, zone);
+  const logs = allLogs.filter(l => l.elderlyId === caredFor?.uid);
+  const people = whereEveryoneIs(isElderly && !members.length ? [profile] : members, location.liveLocations, alerts, now, profile.uid);
+
+  const open = (name: PanelName) => setPanel({ name, openedAt: Date.now() });
+  const close = () => setPanel(null);
+
+  // ---- Reminders --------------------------------------------------------------------------------
+  // After a tap something else stands where the button was: the next reminder, or Undo. The second tap of a
+  // shaky hand would mark a medicine nobody took, or take back what was just marked.
+  const lastDone = useRef(0);
+  const sameTap = () => Date.now() - lastDone.current < DOUBLE_TAP_MS;
+  const actions: ReminderActions = {
+    add: () => open('add'),
+    complete: r => {
+      if (sameTap()) return;
+      lastDone.current = Date.now();
+      save(() => completeReminder(profile, r.id, r.day), w.fail.done);
+    },
+    undo: r => { if (!sameTap()) save(() => undoReminder(profile.familyId, r.id), w.fail.undo); },
+    remove: async r => {
+      if (await ask(w.removeAsk(r.title), w.removeYes)) save(() => deleteReminder(profile.familyId, r.id), w.fail.remove);
+    },
+  };
+
+  const alarm = useReminderAlarm(isElderly ? reminders : [], now);
+  const waiting = [...alarm.ringing, ...needsSomeone(reminders).filter(r => !alarm.ringing.includes(r))];
+  useEffect(() => { if (alarm.rangAt) window.scrollTo({ top: 0 }); }, [alarm.rangAt]);
+  const [hiddenAt, setHiddenAt] = useState(0);
+
+  // The elderly person's device decides which time zone reminder times are in
+  useEffect(() => {
+    if (!isElderly || profile.preferences?.timeZone === deviceTimeZone()) return;
+    updateProfile({ preferences: { ...profile.preferences, timeZone: deviceTimeZone() } })
+      .catch(err => console.error('Could not save time zone:', err));
+  }, [profile, isElderly]);
+
+  // ---- Asking for help ----------------------------------------------------------------------------
+  const help = useHelpCall(profile, caredFor?.uid || profile.uid);
+  // No number, no call: every call button, and the setting for the number, depends on this
+  const number = EMERGENCY_CALLS ? family?.emergencyNumber || DEFAULT_EMERGENCY_NUMBER : undefined;
+  const urgent = !isElderly && alerts.length > 0 ? helpTitle(w, alerts[0], members) : undefined;
+
+  const announced = useRef(new Set<string>());
+  useEffect(() => {
+    if (isElderly || !loaded) return; // with the members loaded, it can say who
+    const fresh = alerts.filter(a => !announced.current.has(a.id));
+    if (fresh.length === 0) return;
+    chime(true);
+    for (const a of fresh) {
+      announced.current.add(a.id);
+      showNotification(w.helpNeeded, helpTitle(w, a, members), `alert-${a.id}`);
+    }
+    window.scrollTo({ top: 0 });
+  }, [alerts, loaded]);
+
+  // ---- Talking to Atheer ----------------------------------------------------------------------------
+  const voice = useVoice({
+    profile,
+    context: {
+      user: { name: profile.displayName, role: profile.role },
+      familyMembers: members.map(m => ({ name: m.displayName, role: m.role })),
+      today: clock,
+      reminders: reminders.slice(0, 40).map(({ title, type, time, date, state }) => ({ title, type, time, date, state })),
+      recentLogs: logs.slice(0, 15).map(l => ({ when: l.timestamp, text: words(l).slice(0, 300) })),
+    },
+    onHeard: text => {
+      if (isElderly) addHealthLog(profile, profile.uid, text).catch(err => console.error('Could not save what was said:', err));
+    },
+    onEmergency: () => help.send('voice_emergency'),
+  });
+  const talk = () => { open('talk'); voice.start(); }; // started inside the tap, or browsers don't allow the sound
+
+  const leave = async () => {
+    // Without a connection the location can't be switched off, but signing out has to work
+    await Promise.race([location.stop(), new Promise(done => setTimeout(done, 4000))]);
+    await signOut();
+  };
+
+  if (!isElderly && !loaded) return <Loading />;
+
+  const familyTitle = isElderly || !caredFor ? w.myFamily : w.familyOf(caredFor.displayName);
+  const home: HomeProps = {
+    profile, caredFor, members, people, reminders, logs, alerts, loaded, now, location, actions, familyTitle, open, talk,
+    avatar: (
+      <button type="button" aria-label={familyTitle} title={familyTitle} onClick={() => open('family')} className="shrink-0 rounded-full">
+        <Initial name={profile.displayName} className="size-[46px] border-olive! bg-olive! font-sans! t-18 font-semibold! text-on-olive!" />
+      </button>
+    ),
+  };
+  const shared = { urgent, onClose: close, now };
+  const card = { waiting, alarm, me: profile.displayName, actions };
+
+  return (
+    <>
+      {isElderly
+        ? <ElderHome home={home} waiting={waiting} alarm={alarm} deviceAlerts={deviceAlerts} onHelp={help.ask} />
+        : <FamilyHome home={home} elders={elders} onCareFor={setChosen} zoneNote={caredFor && zone && clock.time !== careClock(now).time ? w.localTime(caredFor.displayName, clock.time) : undefined} />}
+
+      {panel?.name === 'chat' && <FamilyChat {...shared} profile={profile} />}
+      {panel?.name === 'talk' && <VoiceAssistant {...shared} voice={voice} profile={profile} members={members} onClose={() => { voice.close(); close(); }} />}
+      {panel?.name === 'map' && <MapPanel {...shared} people={people} caredFor={caredFor?.uid} location={location} />}
+      {panel?.name === 'notes' && <NotesPanel {...shared} logs={logs} members={members} me={profile.uid} />}
+      {panel?.name === 'family' && (
+        <FamilyPanel
+          {...shared} title={familyTitle} familyId={profile.familyId} family={family} people={people} sharing={location.isActive} onSignOut={leave}
+          sound={isElderly ? undefined : { on: deviceAlerts.enabled && deviceAlerts.soundOn, turnOn: deviceAlerts.enable }}
+        />
+      )}
+      {panel?.name === 'add' && caredFor && (
+        <ReminderForm today={clock.date} forName={isElderly ? undefined : caredFor.displayName} onAdd={r => addReminder(profile.familyId, caredFor.uid, r)} onClose={close} />
+      )}
+      {panel?.name === 'note' && caredFor && (
+        <NoteForm
+          question={isElderly ? w.feel : w.noteLabel} example={isElderly ? undefined : w.noteExample} onClose={close}
+          onSave={text => (isElderly ? addHealthLog(profile, profile.uid, text) : addHealthLog(profile, caredFor.uid, text, `Family Member manual log: ${text}`))}
+        />
+      )}
+
+      {/* On the home screen the amber card is enough. Over anything else, a reminder that rings has to come up by itself. */}
+      {panel && !help.state && alarm.ringing.length > 0 && alarm.rangAt > Math.max(panel.openedAt, hiddenAt) && (
+        <ReminderAlerts {...card} onHelp={help.ask} onHide={() => setHiddenAt(Date.now())} />
+      )}
+      {help.state && (
+        <HelpDialog state={help.state} number={number} onAlert={() => help.send('manual_sos')} onCall={() => help.send('emergency_services')} onAgain={help.again} onClose={help.close} />
+      )}
+    </>
+  );
+}
