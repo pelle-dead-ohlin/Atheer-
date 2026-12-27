@@ -1,10 +1,13 @@
 import { auth } from '../components/FirebaseProvider';
 
+// Empty when the server also serves the page. GitHub Pages has no server, so that build sets it.
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || '';
+
 /** POST to our own server as the signed-in user. Throws on any non-2xx answer. */
 export async function postAsUser<T>(path: string, body: unknown): Promise<T> {
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error('Not signed in');
-  const res = await fetch(path, {
+  const res = await fetch(SERVER_URL + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(body),

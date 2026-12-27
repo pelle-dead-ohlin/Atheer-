@@ -44,7 +44,7 @@ export async function askForNotifications() {
   if (!('Notification' in window)) return;
   if (Notification.permission === 'default') await Notification.requestPermission();
   // Android only shows notifications through a service worker.
-  await navigator.serviceWorker?.register('/sw.js');
+  await navigator.serviceWorker?.register(import.meta.env.BASE_URL + 'sw.js');
 }
 
 export async function showNotification(title: string, body: string, tag: string) {
