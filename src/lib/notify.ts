@@ -1,0 +1,59 @@
+// Sound, speech and system notifications. These only work while Atheer is open
+// (in front or in the background); a closed app needs push messages from a server.
+
+let audio: AudioContext | null = null;
+
+/**
+ * Browsers only allow sound after a tap, so call this from a click or key press.
+ * Resolves to true once sound can play.
+ */
+export async function unlockAudio(): Promise<boolean> {
+  const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+  if (!Ctx) return false;
+  audio ??= new Ctx() as AudioContext;
+  if (audio.state !== 'running') await audio.resume().catch(() => {});
+  return audio.state === 'running';
+}
+
+export function chime(urgent = false) {
+  if (!audio || audio.state !== 'running') return;
+  const notes = urgent ? [880, 660, 880, 660, 880, 660] : [660, 880];
+  notes.forEach((frequency, i) => {
+    const start = audio!.currentTime + i * 0.35;
+    const osc = audio!.createOscillator();
+    const gain = audio!.createGain();
+    osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.4, start + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.32);
+    osc.connect(gain).connect(audio!.destination);
+    osc.start(start);
+    osc.stop(start + 0.33);
+  });
+}
+
+export function speak(text: string) {
+  if (!('speechSynthesis' in window)) return;
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = /[\u0600-\u06FF]/.test(text) ? 'ar-SA' : 'en-US';
+  utterance.rate = 0.9;
+  window.speechSynthesis.speak(utterance);
+}
+
+export async function askForNotifications() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'default') await Notification.requestPermission();
+  // Android only shows notifications through a service worker.
+  await navigator.serviceWorker?.register('/sw.js');
+}
+
+export async function showNotification(title: string, body: string, tag: string) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (registration) await registration.showNotification(title, { body, tag, requireInteraction: true });
+    else new Notification(title, { body, tag });
+  } catch (err) {
+    console.warn('Notification not shown:', err);
+  }
+}

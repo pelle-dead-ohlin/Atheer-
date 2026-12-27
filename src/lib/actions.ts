@@ -1,0 +1,160 @@
+import {
+  addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, setDoc, updateDoc, writeBatch,
+} from 'firebase/firestore';
+import { db } from '../components/FirebaseProvider';
+import { AlertType, Family, Reminder, UserProfile, UserRole } from '../types';
+
+/** Off: asking for help alerts the family and phones nobody. Set to true to bring the call button back. */
+export const EMERGENCY_CALLS: boolean = false;
+
+/** Ambulance in the UAE. With calls on, each family can change it from the family menu. */
+export const DEFAULT_EMERGENCY_NUMBER = '998';
+
+// ---- Families ------------------------------------------------------------------
+
+// No 0/O or 1/I, so codes can be read out over the phone.
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function newFamilyCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, b => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+}
+
+type NewProfile = Pick<UserProfile, 'uid' | 'displayName' | 'role'>;
+
+export async function createFamily(profile: NewProfile, name: string): Promise<UserProfile> {
+  const familyRef = doc(collection(db, 'families'));
+  const code = newFamilyCode();
+  const createdAt = new Date().toISOString();
+  const fullProfile: UserProfile = { ...profile, familyId: familyRef.id };
+
+  const batch = writeBatch(db);
+  batch.set(familyRef, { name: name || 'Our Care Circle', code, members: [profile.uid], createdAt });
+  batch.set(doc(db, 'familyCodes', code), { familyId: familyRef.id, createdAt });
+  batch.set(doc(db, 'profiles', profile.uid), fullProfile);
+  await batch.commit();
+  return fullProfile;
+}
+
+export async function joinFamily(profile: NewProfile, rawCode: string): Promise<UserProfile> {
+  const code = rawCode.trim().toUpperCase();
+  const lookup = /^[A-Z0-9]{6,8}$/.test(code) ? await getDoc(doc(db, 'familyCodes', code)) : null;
+  if (!lookup?.exists()) {
+    throw new Error('Family code not found. Check the code, and ask a family member to open Atheer once if it still fails.');
+  }
+
+  const familyId: string = lookup.data().familyId;
+  const fullProfile: UserProfile = { ...profile, familyId };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'families', familyId, 'joinProofs', profile.uid), { code, createdAt: new Date().toISOString() });
+  batch.update(doc(db, 'families', familyId), { members: arrayUnion(profile.uid) });
+  batch.set(doc(db, 'profiles', profile.uid), fullProfile);
+  await batch.commit();
+  return fullProfile;
+}
+
+/** Families created before codes had their own lookup need one, or nobody can join them. */
+export async function ensureCodeLookup(familyId: string, code: string) {
+  const ref = doc(db, 'familyCodes', code);
+  if (!(await getDoc(ref)).exists()) {
+    await setDoc(ref, { familyId, createdAt: new Date().toISOString() });
+  }
+}
+
+/** Replaces the join code; the old one stops working straight away. */
+export async function replaceFamilyCode(familyId: string, oldCode: string) {
+  await ensureCodeLookup(familyId, oldCode); // the rules only let a registered code be removed
+  const code = newFamilyCode();
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'families', familyId), { code });
+  batch.set(doc(db, 'familyCodes', code), { familyId, createdAt: new Date().toISOString() });
+  batch.delete(doc(db, 'familyCodes', oldCode));
+  await batch.commit();
+}
+
+export const updateFamily = (familyId: string, changes: Partial<Pick<Family, 'emergencyNumber'>>) =>
+  updateDoc(doc(db, 'families', familyId), changes);
+
+// ---- Emergency alerts ------------------------------------------------------------
+
+export async function createAlert(profile: UserProfile, type: AlertType, elderlyId: string) {
+  const ref = doc(collection(db, 'families', profile.familyId, 'emergencyAlerts'));
+  await setDoc(ref, {
+    elderlyId,
+    familyId: profile.familyId,
+    raisedBy: profile.uid,
+    type,
+    status: 'active',
+    priority: type === 'manual_sos' ? 'high' : 'critical',
+    timestamp: new Date().toISOString(),
+  });
+
+  // Add where they are, if the device will say. The alert itself never waits for this.
+  if (profile.role === UserRole.ELDERLY && navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        updateDoc(ref, {
+          location: { lat: coords.latitude, lng: coords.longitude, updatedAt: new Date().toISOString() },
+        }).catch(err => console.error('Could not add location to alert:', err));
+      },
+      err => console.warn('No location for alert:', err.message),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 },
+    );
+  }
+}
+
+export const resolveAlert = (profile: UserProfile, alertId: string) =>
+  updateDoc(doc(db, 'families', profile.familyId, 'emergencyAlerts', alertId), {
+    status: 'resolved',
+    resolvedBy: profile.uid,
+    resolvedByName: profile.displayName,
+    resolvedAt: new Date().toISOString(),
+  });
+
+// ---- Reminders ---------------------------------------------------------------------
+
+export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type'> & { repeat: 'daily' | 'once'; date?: string };
+
+export const addReminder = (familyId: string, elderlyId: string, r: NewReminder) =>
+  addDoc(collection(db, 'families', familyId, 'reminders'), {
+    elderlyId,
+    title: r.title.trim(),
+    time: r.time,
+    type: r.type,
+    repeat: r.repeat,
+    ...(r.repeat === 'once' ? { date: r.date } : {}),
+    status: 'pending',
+    voiceNotice: true,
+    timestamp: new Date().toISOString(),
+  });
+
+/** `day` is the day being ticked off, which just after midnight can be yesterday. */
+export const completeReminder = (profile: UserProfile, reminderId: string, day: string) =>
+  updateDoc(doc(db, 'families', profile.familyId, 'reminders', reminderId), {
+    lastCompletedDate: day,
+    completedAt: new Date().toISOString(),
+    completedByName: profile.displayName,
+  });
+
+export const undoReminder = (familyId: string, reminderId: string) =>
+  updateDoc(doc(db, 'families', familyId, 'reminders', reminderId), {
+    lastCompletedDate: deleteField(),
+    completedAt: deleteField(),
+    completedByName: deleteField(),
+  });
+
+export const deleteReminder = (familyId: string, reminderId: string) =>
+  deleteDoc(doc(db, 'families', familyId, 'reminders', reminderId));
+
+// ---- Health logs ---------------------------------------------------------------------
+
+export const addHealthLog = (profile: UserProfile, elderlyId: string, transcript: string, summary?: string) =>
+  addDoc(collection(db, 'families', profile.familyId, 'healthLogs'), {
+    elderlyId,
+    authorId: profile.uid,
+    type: 'wellness',
+    data: { transcript },
+    ...(summary ? { summary } : {}),
+    timestamp: new Date().toISOString(),
+  });
