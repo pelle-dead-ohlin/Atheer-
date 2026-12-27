@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, Component, ReactNode } from 'react';
 import { useFirebase, db, OperationType, handleFirestoreError } from './components/FirebaseProvider';
 import { UserRole, Reminder, HealthLog, EmergencyAlert, UserProfile, AlertType, Family } from './types';
 import { collection, query, where, orderBy, onSnapshot, doc, limit } from 'firebase/firestore';
+import SignIn from './components/SignIn';
 import VoiceAssistant from './components/VoiceAssistant';
 import MapCoordination, { ClosestResponder } from './components/MapCoordination';
 import FamilyChat from './components/FamilyChat';
@@ -87,7 +88,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 }
 
 export default function App() {
-  const { user, profile, loading, signInWithGoogle, signOut, updateProfile, adoptProfile } = useFirebase();
+  const { user, profile, loading, signOut, updateProfile, adoptProfile } = useFirebase();
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [healthLogs, setHealthLogs] = useState<HealthLog[]>([]);
   const [alerts, setAlerts] = useState<EmergencyAlert[]>([]);
@@ -197,13 +198,13 @@ export default function App() {
 
   if (!user) {
     return (
-      <div className="h-screen bg-editorial-bg flex items-center justify-center p-4">
+      <div className="min-h-screen bg-editorial-bg flex items-center justify-center p-4">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="bg-white p-12 rounded-[48px] shadow-[0_32px_64px_-12px_rgba(0,0,0,0.1)] max-w-md w-full text-center border border-editorial-accent/5"
+          className="bg-white p-6 sm:p-12 rounded-[48px] shadow-[0_32px_64px_-12px_rgba(0,0,0,0.1)] max-w-md w-full text-center border border-editorial-accent/5"
         >
-          <div className="w-24 h-24 bg-editorial-accent rounded-full flex items-center justify-center mx-auto mb-10 shadow-xl overflow-hidden group">
+          <div className="w-24 h-24 bg-editorial-accent rounded-full flex items-center justify-center mx-auto mb-6 shadow-xl overflow-hidden group">
             <motion.div
               animate={{ scale: [1, 1.1, 1] }}
               transition={{ repeat: Infinity, duration: 3 }}
@@ -212,13 +213,8 @@ export default function App() {
             </motion.div>
           </div>
           <h1 className="text-5xl font-serif italic text-editorial-ink mb-3 tracking-tighter">Atheer</h1>
-          <p className="text-gray-500 mb-12 font-serif text-lg">Sophisticated Family Caregiving</p>
-          <button
-            onClick={signInWithGoogle}
-            className="w-full py-5 bg-editorial-ink text-white rounded-full font-bold text-lg hover:bg-black transition-all shadow-2xl active:scale-95"
-          >
-            Enter Family Hub
-          </button>
+          <p className="text-gray-500 mb-8 font-serif text-lg">Sophisticated Family Caregiving</p>
+          <SignIn />
           <p className="mt-8 text-[11px] editorial-caps text-editorial-accent opacity-50">Secure • Multilingual • Intelligent</p>
         </motion.div>
       </div>
@@ -239,7 +235,7 @@ export default function App() {
   };
 
   if (!profile) {
-    return <Onboarding onComplete={completeOnboarding} />;
+    return <Onboarding account={user.email} onComplete={completeOnboarding} onSignOut={signOut} />;
   }
 
   const callForHelp = async (type: AlertType) => {
@@ -484,7 +480,11 @@ interface OnboardingResult {
   familyCode: string;
 }
 
-function Onboarding({ onComplete }: { onComplete: (r: OnboardingResult) => Promise<void> }) {
+function Onboarding({ account, onComplete, onSignOut }: {
+  account: string | null;
+  onComplete: (r: OnboardingResult) => Promise<void>;
+  onSignOut: () => void;
+}) {
   const [step, setStep] = useState(1);
   const [role, setRole] = useState<UserRole | null>(null);
   const [displayName, setDisplayName] = useState("");
@@ -632,6 +632,10 @@ function Onboarding({ onComplete }: { onComplete: (r: OnboardingResult) => Promi
             </motion.div>
           )}
         </AnimatePresence>
+        <p className="mt-6 text-center text-sm text-gray-500">
+          Signed in{account && ` as ${account}`}.{' '}
+          <button onClick={onSignOut} className="font-bold text-editorial-accent hover:underline">Use another account</button>
+        </p>
       </div>
     </div>
   );
