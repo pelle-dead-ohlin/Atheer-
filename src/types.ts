@@ -14,8 +14,17 @@ export interface UserProfile {
     updatedAt: string;
   };
   preferences?: {
-    language: string;
+    language?: string;
+    timeZone?: string; // set by the elderly person's device; reminder times are in this zone
   };
+}
+
+export interface Family {
+  name: string;
+  code: string;
+  members: string[];
+  createdAt?: string;
+  emergencyNumber?: string;
 }
 
 export interface Reminder {
@@ -23,27 +32,42 @@ export interface Reminder {
   elderlyId: string;
   title: string;
   type: 'medication' | 'appointment' | 'check-in';
-  time: string;
-  status: 'pending' | 'completed' | 'missed';
+  time: string; // HH:mm
+  status: 'pending' | 'completed' | 'missed'; // legacy: lastCompletedDate decides what is done
+  repeat?: 'daily' | 'once'; // missing means daily
+  date?: string; // yyyy-MM-dd, for one-off reminders
+  lastCompletedDate?: string; // yyyy-MM-dd
+  completedAt?: string;
+  completedByName?: string;
+  timestamp?: string; // when it was added
   voiceNotice?: boolean;
 }
 
 export interface HealthLog {
   id: string;
   elderlyId: string;
+  authorId?: string;
   type: 'wellness' | 'symptom' | 'emergency';
   data: any;
   timestamp: string;
-  summary: string;
+  summary?: string;
 }
+
+export type AlertType =
+  | 'emergency_services' | 'manual_sos' | 'voice_emergency'
+  | 'fall' | 'missed_medication' | 'unresponsive';
 
 export interface EmergencyAlert {
   id: string;
   elderlyId: string;
   familyId: string;
-  type: 'fall' | 'missed_medication' | 'unresponsive' | 'manual_sos';
+  type: AlertType;
   status: 'active' | 'resolved';
   notifiedMemberId?: string;
+  raisedBy?: string;
+  location?: { lat: number; lng: number; updatedAt: string };
+  resolvedByName?: string;
+  resolvedAt?: string;
   timestamp: string;
 }
 
