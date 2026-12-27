@@ -1,4 +1,4 @@
-import { HealthLog, Reminder, UserLocation } from '../types';
+import { EmergencyAlert, HealthLog, Reminder, UserLocation, UserProfile, UserRole } from '../types';
 
 // ---- Clock -----------------------------------------------------------------
 // Reminder times are wall-clock times where the elderly person lives, so every
@@ -100,6 +100,12 @@ export function viewReminders(reminders: Reminder[], clock: CareClock, timeZone?
 export const canMarkDone = (r: ReminderView) =>
   r.state === 'upcoming' || r.state === 'due' || r.state === 'missed';
 
+/** The reminders that get the amber card: everything due now, or else the latest one missed. The rest stay quiet in the list. */
+export function needsSomeone(views: ReminderView[]): ReminderView[] {
+  const due = views.filter(r => r.state === 'due');
+  return due.length > 0 ? due : views.filter(r => r.state === 'missed').slice(-1);
+}
+
 export function todayProgress(views: ReminderView[]) {
   const count = (...states: ReminderState[]) => views.filter(r => states.includes(r.state)).length;
   return {
@@ -138,11 +144,38 @@ export function distanceKm(a: Point, b: Point): number {
   return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-export function closestTo(target: Point, locations: UserLocation[]) {
-  let best: { location: UserLocation; km: number } | null = null;
-  for (const location of locations) {
-    const km = distanceKm(target, location);
-    if (!best || km < best.km) best = { location, km };
-  }
-  return best;
+/** Someone in the family and, if it is known, where they are */
+export interface Person {
+  uid: string;
+  name: string;
+  elderly: boolean;
+  you: boolean;
+  at?: Point & { updatedAt: string };
+  live: boolean; // `at` is from the last two minutes
+}
+
+/** Everyone in the family: first the people being cared for, last whoever is looking at the screen. */
+export function whereEveryoneIs(
+  members: UserProfile[], shared: UserLocation[], alerts: EmergencyAlert[], now: Date, me: string,
+): Person[] {
+  return members.map((m): Person => {
+    const [at] = [
+      ...shared.filter(l => l.userId === m.uid),
+      ...(m.lastLocation ? [m.lastLocation] : []),
+      ...alerts.filter(a => a.location && (a.raisedBy || a.elderlyId) === m.uid).map(a => a.location!), // sent with a call for help
+    ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return { uid: m.uid, name: m.displayName, elderly: m.role === UserRole.ELDERLY, you: m.uid === me, at, live: !!at && isFresh(at.updatedAt, now) };
+  }).sort((a, b) => Number(b.elderly) - Number(a.elderly) || Number(a.you) - Number(b.you));
+}
+
+export const mapsLink = (p: Point) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+
+/** The family member nearest to `target`. An old place only counts when nobody's is live. */
+export function closestPerson(people: Person[], target?: Person): { person: Person; km: number } | undefined {
+  if (!target?.at) return undefined;
+  const from = target.at;
+  return people
+    .filter(p => p.at && !p.elderly && p.uid !== target.uid)
+    .map(person => ({ person, km: distanceKm(from, person.at!) }))
+    .sort((a, b) => Number(b.person.live) - Number(a.person.live) || a.km - b.km)[0];
 }

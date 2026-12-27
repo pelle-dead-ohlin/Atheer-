@@ -40,7 +40,7 @@ export async function joinFamily(profile: NewProfile, rawCode: string): Promise<
   const code = rawCode.trim().toUpperCase();
   const lookup = /^[A-Z0-9]{6,8}$/.test(code) ? await getDoc(doc(db, 'familyCodes', code)) : null;
   if (!lookup?.exists()) {
-    throw new Error('Family code not found. Check the code, and ask a family member to open Atheer once if it still fails.');
+    throw Object.assign(new Error('Family code not found'), { code: 'atheer/code-not-found' });
   }
 
   const familyId: string = lookup.data().familyId;
