@@ -11,88 +11,136 @@ service cloud.firestore {
     function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
-    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
-    
-    match /test/connection {
-      allow read: if isSignedIn();
-    }
-    
+    function isValidId(id) { return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    function familyPath(familyId) { return /databases/$(database)/documents/families/$(familyId); }
+
     // Check if user is a member of the specific family document
     function isFamilyMember(familyId) {
-      return isSignedIn() && 
-             exists(/databases/$(database)/documents/families/$(familyId)) &&
-             request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.members;
+      return isSignedIn() &&
+             exists(familyPath(familyId)) &&
+             request.auth.uid in get(familyPath(familyId)).data.members;
+    }
+
+    // Same check, but counting changes made in the same batch (used while creating/joining)
+    function isFamilyMemberAfter(familyId) {
+      return isSignedIn() &&
+             isValidId(familyId) &&
+             existsAfter(familyPath(familyId)) &&
+             request.auth.uid in getAfter(familyPath(familyId)).data.members;
+    }
+
+    function myFamilyId() {
+      return get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.familyId;
+    }
+
+    match /test/connection {
+      allow read: if isSignedIn();
     }
 
     // 3. User Profiles
     match /profiles/{uid} {
       // Helper for profile validation
       function isValidProfile(data) {
-        return data.uid == uid && 
+        return data.uid == uid &&
                data.displayName is string && data.displayName.size() <= 100 &&
                data.role in ['family_member', 'elderly'] &&
                data.familyId is string;
       }
 
-      allow get: if isSignedIn();
-      // Secure List Query: Only allow listing profiles within the same family
-      allow list: if isSignedIn() && 
-                     resource.data.familyId == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.familyId;
-      
-      allow create: if isOwner(uid) && isValidProfile(incoming());
-      allow update: if isOwner(uid) && 
+      // Your own profile, or profiles in a family you really belong to
+      allow get: if isOwner(uid) || (
+        isSignedIn() && existing().familyId == myFamilyId() && isFamilyMember(myFamilyId())
+      );
+      allow list: if isSignedIn() && existing().familyId == myFamilyId() && isFamilyMember(myFamilyId());
+
+      // A profile can only point at a family whose member list includes you
+      allow create: if isOwner(uid) && isValidProfile(incoming()) && isFamilyMemberAfter(incoming().familyId);
+      allow update: if isOwner(uid) && isValidProfile(incoming()) &&
                       incoming().diff(existing()).affectedKeys().hasOnly(['lastLocation', 'preferences', 'displayName', 'familyId']) &&
-                      (incoming().familyId == existing().familyId || incoming().familyId is string);
+                      (incoming().familyId == existing().familyId || isFamilyMemberAfter(incoming().familyId));
     }
 
-    // 4. Families
+    // 4. Join codes: look up one exact code, never browse them
+    match /familyCodes/{code} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if incoming().keys().hasOnly(['familyId', 'createdAt']) &&
+                       isFamilyMemberAfter(incoming().familyId) &&
+                       getAfter(familyPath(incoming().familyId)).data.code == code;
+      // Only a retired code can be removed
+      allow delete: if isFamilyMember(existing().familyId) &&
+                       getAfter(familyPath(existing().familyId)).data.code != code;
+    }
+
+    // 5. Families
     match /families/{familyId} {
       function isValidFamily(data) {
         return data.name is string && data.name.size() <= 100 &&
-               data.code is string && data.code.size() == 6 &&
-               data.members is list && data.members.size() <= 50;
+               data.code is string && data.code.matches('^[A-Z0-9]{6,8}$') &&
+               data.members is list && data.members.size() <= 50 &&
+               (!('emergencyNumber' in data) ||
+                 (data.emergencyNumber is string && data.emergencyNumber.matches('^[+]?[0-9]{2,15}$')));
       }
 
-      allow get: if isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isSignedIn() && isValidFamily(incoming()) && request.auth.uid in incoming().members;
-      
-      // Allow update if user is already a member OR if they are joining by adding their own UID
-      allow update: if isFamilyMember(familyId) || (
-        isSignedIn() && 
-        incoming().diff(existing()).affectedKeys().hasOnly(['members']) &&
-        request.auth.uid in incoming().members &&
-        incoming().members.hasAll(existing().members)
+      // Joining: add only yourself, with a proof document holding the right code
+      function isJoining() {
+        let proof = /databases/$(database)/documents/families/$(familyId)/joinProofs/$(request.auth.uid);
+        return isSignedIn() &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['members']) &&
+               incoming().members.size() == existing().members.size() + 1 &&
+               incoming().members.hasAll(existing().members) &&
+               request.auth.uid in incoming().members &&
+               !(request.auth.uid in existing().members) &&
+               existsAfter(proof) &&
+               getAfter(proof).data.code == existing().code;
+      }
+
+      allow get: if isSignedIn() && request.auth.uid in existing().members;
+      allow list: if false;
+      allow create: if isSignedIn() && isValidFamily(incoming()) && incoming().members == [request.auth.uid];
+      allow update: if isValidFamily(incoming()) && (
+        isJoining() ||
+        (isSignedIn() && request.auth.uid in existing().members &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'emergencyNumber']))
       );
 
-      // 5. Reminders
+      // Written while joining; nobody can read these back
+      match /joinProofs/{uid} {
+        allow read, delete: if false;
+        allow create, update: if isOwner(uid) &&
+                                 incoming().keys().hasOnly(['code', 'createdAt']) &&
+                                 incoming().code == get(familyPath(familyId)).data.code;
+      }
+
+      // 6. Reminders
       match /reminders/{reminderId} {
         allow read, write: if isFamilyMember(familyId);
       }
 
-      // 6. Health Logs
+      // 7. Health Logs
       match /healthLogs/{logId} {
         allow read, write: if isFamilyMember(familyId);
       }
 
-      // 7. Emergency Alerts
+      // 8. Emergency Alerts
       match /emergencyAlerts/{alertId} {
         allow read, write: if isFamilyMember(familyId);
       }
 
-      // 8. Messages
+      // 9. Messages
       match /messages/{messageId} {
         allow read: if isFamilyMember(familyId);
         allow create: if isFamilyMember(familyId) && incoming().senderId == request.auth.uid;
       }
 
-      // 9. Voice History
+      // 10. Voice History
       match /voiceHistory/{interactionId} {
         allow read: if isFamilyMember(familyId);
-        allow create: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId) && incoming().userId == request.auth.uid;
       }
 
-      // 10. Real-time Locations
+      // 11. Real-time Locations
       match /locations/{userId} {
         function isValidLocation(data) {
           return data.userId == userId &&
@@ -102,7 +150,7 @@ service cloud.firestore {
                  data.updatedAt is string;
         }
         allow read: if isFamilyMember(familyId);
-        allow write: if isOwner(userId) && isValidLocation(incoming());
+        allow create, update: if isOwner(userId) && isFamilyMember(familyId) && isValidLocation(incoming());
       }
     }
   }

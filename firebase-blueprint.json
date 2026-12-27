@@ -8,9 +8,30 @@
         "name": { "type": "string", "description": "Family name" },
         "code": { "type": "string", "description": "Unique join code" },
         "createdAt": { "type": "string", "format": "date-time" },
-        "members": { "type": "array", "items": { "type": "string" }, "description": "User IDs of family members" }
+        "members": { "type": "array", "items": { "type": "string" }, "description": "User IDs of family members" },
+        "emergencyNumber": { "type": "string", "description": "Number the emergency button phones, default 998" }
       },
       "required": ["name", "code", "members"]
+    },
+    "familyCode": {
+      "title": "Family Join Code",
+      "description": "Finds a family from its exact join code (the document ID)",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId"]
+    },
+    "joinProof": {
+      "title": "Join Proof",
+      "description": "Written while joining to prove the user has the code. Never readable",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code"]
     },
     "profile": {
       "title": "User Profile",
@@ -32,7 +53,8 @@
         "preferences": {
           "type": "object",
           "properties": {
-            "language": { "type": "string", "description": "Preferred language, e.g., 'ar-AE'" }
+            "language": { "type": "string", "description": "Preferred language, e.g., 'ar-AE'" },
+            "timeZone": { "type": "string", "description": "IANA zone, e.g. 'Asia/Dubai'. Reminder times are in this zone" }
           }
         }
       },
@@ -46,7 +68,13 @@
         "elderlyId": { "type": "string" },
         "title": { "type": "string" },
         "type": { "type": "string", "enum": ["medication", "appointment", "check-in"] },
-        "time": { "type": "string", "format": "date-time" },
+        "time": { "type": "string", "description": "HH:mm" },
+        "repeat": { "type": "string", "enum": ["daily", "once"], "description": "Missing means daily" },
+        "date": { "type": "string", "format": "date", "description": "Day of a one-off reminder" },
+        "lastCompletedDate": { "type": "string", "format": "date", "description": "Last day this was marked done" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "completedByName": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
         "status": { "type": "string", "enum": ["pending", "completed", "missed"] },
         "voiceNotice": { "type": "boolean", "description": "Whether to use voice alert" }
       },
@@ -58,6 +86,7 @@
       "type": "object",
       "properties": {
         "elderlyId": { "type": "string" },
+        "authorId": { "type": "string", "description": "Who wrote it" },
         "type": { "type": "string", "enum": ["wellness", "symptom", "emergency"] },
         "data": { "type": "object" },
         "timestamp": { "type": "string", "format": "date-time" },
@@ -72,9 +101,14 @@
       "properties": {
         "elderlyId": { "type": "string" },
         "familyId": { "type": "string" },
-        "type": { "type": "string", "enum": ["fall", "missed_medication", "unresponsive", "manual_sos"] },
+        "type": { "type": "string", "enum": ["emergency_services", "manual_sos", "voice_emergency", "fall", "missed_medication", "unresponsive"] },
         "status": { "type": "string", "enum": ["active", "resolved"] },
         "notifiedMemberId": { "type": "string", "description": "Closest member notified" },
+        "raisedBy": { "type": "string" },
+        "location": { "type": "object", "description": "lat, lng, updatedAt at the time of the alert" },
+        "resolvedBy": { "type": "string" },
+        "resolvedByName": { "type": "string" },
+        "resolvedAt": { "type": "string", "format": "date-time" },
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["elderlyId", "familyId", "type", "status", "timestamp"]
@@ -121,6 +155,8 @@
   },
   "firestore": {
     "/families/{familyId}": { "schema": "family", "description": "Family group documents" },
+    "/familyCodes/{code}": { "schema": "familyCode", "description": "Join code lookup" },
+    "/families/{familyId}/joinProofs/{uid}": { "schema": "joinProof", "description": "Proof of code while joining" },
     "/profiles/{uid}": { "schema": "profile", "description": "User profiles" },
     "/families/{familyId}/reminders/{reminderId}": { "schema": "reminder", "description": "Reminders for a family group" },
     "/families/{familyId}/healthLogs/{logId}": { "schema": "healthLog", "description": "Health logs for the family" },

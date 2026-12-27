@@ -3,6 +3,8 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Modality } from "@google/genai";
 import dotenv from "dotenv";
+import firebaseConfig from "./firebase-applet-config.json";
+import { limitPerUser, requireUser } from "./server/auth";
 
 dotenv.config();
 
@@ -20,37 +22,46 @@ const ai = new GoogleGenAI({
   }
 });
 
-// API Routes
+// API Routes. Only signed-in users may spend the Gemini quota.
+app.use("/api/gemini", requireUser(firebaseConfig.projectId), limitPerUser(20, 300));
+
+const MAX_MESSAGE_CHARS = 2000;
+const MAX_CONTEXT_CHARS = 20000;
+
 app.post("/api/gemini/chat", async (req, res) => {
-  console.log("Chat request received:", req.body.message);
+  const { message, context } = req.body;
+  if (typeof message !== "string" || !message.trim() || message.length > MAX_MESSAGE_CHARS) {
+    return res.status(400).json({ error: "Message is missing or too long" });
+  }
+  if (JSON.stringify(context || {}).length > MAX_CONTEXT_CHARS) {
+    return res.status(400).json({ error: "Context is too long" });
+  }
   try {
-    const { message, history, context } = req.body;
     const lang = context?.language || 'en-US';
-    
-    const systemInstruction = `You are Atheer, a sophisticated and warm AI family caregiving assistant. 
-    You are integrated into a family care hub. 
-    
+
+    const systemInstruction = `You are Atheer, a sophisticated and warm AI family caregiving assistant.
+    You are integrated into a family care hub.
+
     CURRENT LANGUAGE: ${lang === 'ar-SA' ? 'Arabic (Emirati)' : 'English'}
-    
+
     CONTEXT INFORMATION:
     ${JSON.stringify(context || {})}
-    
+
     GUIDELINES:
     1. Language: ${lang === 'ar-SA' ? 'Respond EXCLUSIVELY in warm, respectful Emirati Arabic.' : 'Support both English and Emirati Arabic. For elderly users, prioritize a warm, respectful Emirati dialect.'}
     2. Knowledge: Use the provided context (reminders, logs, family members) to give specific, real answers.
-    3. Emergency: If you detect a medical emergency (fall, chest pain, stroke symptoms, high distress), prefix your response with "EMERGENCY_DETECTED: ".
+    3. Emergency: If you detect a medical emergency (fall, chest pain, stroke symptoms, high distress), prefix your response with "EMERGENCY_DETECTED: ". The app then alerts the family. You cannot phone anyone, so never say that an ambulance or anyone else has been called.
     4. Conciseness: Keep spoken (voice) responses short. Text responses can be more detailed but still easy to read.
     5. Support: Reduce caregiver stress by being proactive and helpful.`;
 
     const response = await ai.models.generateContent({
       model: "gemini-3-flash-preview",
-      contents: [...(history || []), { role: "user", parts: [{ text: message }] }],
+      contents: [{ role: "user", parts: [{ text: message }] }],
       config: {
         systemInstruction,
       },
     });
 
-    console.log("Chat response generated");
     res.json({ text: response.text });
   } catch (error) {
     console.error("Gemini Chat Error:", error);
@@ -59,16 +70,12 @@ app.post("/api/gemini/chat", async (req, res) => {
 });
 
 app.post("/api/gemini/tts", async (req, res) => {
-  console.log("TTS request received:", JSON.stringify(req.body));
+  const { text } = req.body;
+  if (typeof text !== "string" || !text.trim() || text.length > MAX_MESSAGE_CHARS * 2) {
+    return res.status(400).json({ error: "Text is missing or too long" });
+  }
   try {
-    const { text, language } = req.body;
-    if (!text) return res.status(400).json({ error: "No text provided" });
-
-    const isArabic = language === 'ar-SA';
-    
     const voiceName = 'Zephyr'; // Zephyr is versatile
-
-    console.log(`Generating TTS for ${language} using voice ${voiceName}`);
 
     const response = await ai.models.generateContent({
       model: "gemini-3.1-flash-tts-preview",
@@ -86,20 +93,16 @@ app.post("/api/gemini/tts", async (req, res) => {
     const part = response.candidates?.[0]?.content?.parts?.[0];
     const base64Audio = part?.inlineData?.data;
     const mimeType = part?.inlineData?.mimeType;
-    
+
     if (base64Audio) {
-      console.log(`TTS audio generated successfully. MimeType: ${mimeType}, Length: ${base64Audio.length}`);
       res.json({ audio: base64Audio, mimeType });
     } else {
-      console.error("TTS Error: No audio in response part:", JSON.stringify(part));
+      console.error("TTS Error: No audio in response");
       res.status(404).json({ error: "No audio generated" });
     }
   } catch (error: any) {
     console.error("TTS Error:", error);
-    res.status(500).json({ 
-      error: error?.message || "Failed to generate speech",
-      details: error
-    });
+    res.status(500).json({ error: "Failed to generate speech" });
   }
 });
 
