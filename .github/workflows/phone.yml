@@ -1,0 +1,62 @@
+# Builds the phone version, tries it in a Termux container, and puts it on the "phone" release,
+# where the atheer command downloads it. Branches other than main are only tried, not released.
+name: Phone version
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: phone-${{ github.ref }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm # phones are arm64 too
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:phone
+          cp phone/atheer.sh build/phone/
+          echo "$(date -u +%F), ${GITHUB_SHA::7}" > build/phone/VERSION
+          tar -czf atheer-phone.tar.gz -C build/phone .
+      - name: Check the scripts
+        run: shellcheck phone/*.sh
+      - name: Try it in Termux
+        run: |
+          docker run --rm --security-opt seccomp:unconfined -v "$PWD:/repo:ro" \
+            termux/termux-docker:aarch64 bash /repo/phone/test.sh | tee test.log
+          grep -q "All phone checks passed" test.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: phone
+          path: |
+            atheer-phone.tar.gz
+            phone/atheer.sh
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: phone
+      - run: |
+          gh release view phone > /dev/null || gh release create phone \
+            --title "Atheer for Android phones" \
+            --notes "The atheer command installs and updates from here. The README has the steps."
+          gh release upload phone atheer-phone.tar.gz phone/atheer.sh --clobber
