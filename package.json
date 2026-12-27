@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
-    "build:phone": "vite build --outDir build/phone/dist && esbuild server.ts --bundle --platform=node --target=node20 --format=cjs --external:vite --outfile=build/phone/server.cjs",
     "start": "node dist/server.cjs",
     "lint": "tsc --noEmit"
   },

@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Modality } from "@google/genai";
 import dotenv from "dotenv";
 import firebaseConfig from "./firebase-applet-config.json";
@@ -8,9 +9,9 @@ import { limitPerUser, requireUser } from "./server/auth";
 dotenv.config();
 
 const app = express();
-// The phone version sets these two; everywhere else the defaults apply
-const PORT = Number(process.env.ATHEER_PORT) || 3000;
-const HOST = process.env.ATHEER_HOST || "0.0.0.0";
+const PORT = 3000;
+// The page on GitHub Pages sends its AI requests to this server
+const PAGES_ORIGIN = "https://pelle-dead-ohlin.github.io";
 
 app.use(express.json());
 
@@ -21,6 +22,20 @@ const ai = new GoogleGenAI({
       'User-Agent': 'aistudio-build',
     }
   }
+});
+
+app.use("/api/gemini", (req, res, next) => {
+  res.vary("Origin");
+  if (req.headers.origin === PAGES_ORIGIN) {
+    res.set({
+      "Access-Control-Allow-Origin": PAGES_ORIGIN,
+      "Access-Control-Allow-Headers": "Authorization, Content-Type",
+      "Access-Control-Max-Age": "3600",
+    });
+  }
+  // Browsers ask first before sending a request to another site
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
 });
 
 // API Routes. Only signed-in users may spend the Gemini quota.
@@ -110,9 +125,7 @@ app.post("/api/gemini/tts", async (req, res) => {
 // Vite middleware for development
 async function setupServer() {
   if (process.env.NODE_ENV !== "production") {
-    // Loaded only here, so the phone version runs without Vite installed
-    const { createServer } = await import("vite");
-    const vite = await createServer({
+    const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
@@ -125,7 +138,7 @@ async function setupServer() {
     });
   }
 
-  app.listen(PORT, HOST, () => {
+  app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 }
