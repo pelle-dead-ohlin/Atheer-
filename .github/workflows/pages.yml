@@ -23,6 +23,12 @@ jobs:
       - run: npx vite build --base=/Atheer-/
         env:
           VITE_SERVER_URL: https://atheer-family-care.ai.studio # answers the AI requests
+      - name: Keep the previous version's files for pages that are still open or cached
+        run: |
+          site=https://pelle-dead-ohlin.github.io/Atheer-
+          for file in $(curl -fsS "$site/" | grep -o 'assets/[A-Za-z0-9._-]*'); do
+            [ -e "dist/$file" ] || curl -fsS "$site/$file" -o "dist/$file" || true
+          done
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
