@@ -1,52 +1,115 @@
-import { Phone } from 'lucide-react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { MapPin, Phone } from 'lucide-react';
+import { HelpState } from '../hooks/useHelpCall';
+import { Point, mapsLink } from '../lib/care';
+import { useLanguage } from '../lib/language';
+import { ago, clockTime, isToday, when } from '../lib/when';
+import { Words } from '../lib/words';
+import { EmergencyAlert, UserProfile } from '../types';
+import { Button, Dialog, pill } from './ui';
 
-export type AlertProgress = 'sending' | 'sent' | 'failed';
+// Asking for help, and what the family sees when someone has.
 
-interface EmergencyPanelProps {
-  progress: AlertProgress;
-  /** Left out while emergency calls are turned off */
-  emergencyNumber?: string;
-  onRetry: () => void;
+const redBox = 'border-[1.5px] border-alert-edge bg-alert-card';
+
+/** Before, during and after asking for help. `number` is left out while emergency calls are off. */
+export default function HelpDialog({ state, number, onAlert, onCall, onAgain, onClose }: {
+  state: HelpState;
+  number?: string;
+  onAlert: () => void;
+  onCall: () => void;
+  onAgain: () => void;
   onClose: () => void;
-}
+}) {
+  const { w } = useLanguage();
+  const body = useRef<HTMLDivElement>(null);
+  // Its buttons change while it is open: keep the keyboard on one that is there
+  useEffect(() => { body.current?.querySelector<HTMLElement>('[data-first]')?.focus(); }, [state]);
 
-/** Shown wherever help is asked for while calls are off, so nobody waits for an ambulance. */
-export function NoCallNote() {
+  const title = { asking: w.helpAsk, sending: w.sending, sent: w.alertSent, failed: w.alertFailed }[state];
+  const text = { asking: number ? w.helpTextCall : w.helpText, sending: '', sent: w.alertSentText, failed: w.alertFailedText }[state];
+  const call = number && (
+    <>
+      <a href={`tel:${number}`} onClick={state === 'asking' ? onCall : undefined} className={pill({ tone: state === 'asking' ? 'redQuiet' : 'red', size: 'large' })}>
+        <Phone aria-hidden className="size-[1.25em] shrink-0" />{w.call(number)}
+      </a>
+      <p className="t-16 text-soft">{w.ifNothing(number)}</p>
+    </>
+  );
+
   return (
-    <p className="text-center font-bold">
-      Atheer does not call an ambulance.
-      <span lang="ar" dir="rtl" className="block">أثير لا يتصل بالإسعاف</span>
-    </p>
+    <Dialog role="alertdialog" title={title} onClose={onClose}>
+      <div ref={body} className="mt-2 flex flex-col gap-4">
+        <div role="status" className="t-18">
+          <span className="sr-only">{state === 'asking' ? '' : title}</span>
+          {text && <p className={state === 'failed' ? 'font-semibold text-alert' : ''}>{text}</p>}
+          {!number && <p className="mt-2 font-semibold">{w.noCall}</p>}
+        </div>
+        <div className="mt-1 flex flex-col gap-3">
+          {state === 'asking' && <Button data-first tone="red" size="huge" onClick={onAlert}>{w.alertFamily}</Button>}
+          {state === 'failed' && <Button data-first tone="red" size="large" onClick={onAgain}>{w.alertAgain}</Button>}
+          {call}
+          <Button data-first={state === 'sent' || state === 'sending' || undefined} tone="quiet" size="large" onClick={onClose}>
+            {state === 'asking' ? w.cancel : w.close}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 
-const MESSAGE: Record<AlertProgress, string> = {
-  sending: 'Alerting your family...',
-  sent: 'Alert sent. Your family sees it when they have Atheer open, so phone them too if you need them now.',
-  failed: 'Your family could NOT be alerted. Please phone them.',
-};
+/** "Fatima asked for help" */
+export function helpTitle(w: Words, alert: EmergencyAlert, members: UserProfile[]) {
+  const name = members.find(m => m.uid === (alert.raisedBy || alert.elderlyId))?.displayName || w.someone;
+  return (w.help[alert.type] || w.help.manual_sos)(name);
+}
 
-/** Shown after asking for help: whether the family was alerted and, if calls are on, a button to phone for help. */
-export default function EmergencyPanel({ progress, emergencyNumber, onRetry, onClose }: EmergencyPanelProps) {
+/** A call for help, on the family's screens. The newest is large, older ones are one line each. */
+export function AlertCard({ alert, title, closest, place, now, small = false, onClear }: {
+  alert: EmergencyAlert;
+  title: string;
+  closest?: string;
+  place?: Point;
+  now: Date;
+  small?: boolean;
+  onClear: () => Promise<unknown>;
+}) {
+  const { w, lang } = useLanguage();
+  const [clearing, setClearing] = useState(false);
+  const clear = async () => {
+    setClearing(true);
+    await onClear();
+    setClearing(false);
+  };
+  const { timestamp } = alert;
+  const sent = !timestamp ? '' : isToday(timestamp, now) ? w.sentToday(clockTime(new Date(timestamp)), ago(timestamp, now, lang)) : w.sent(when(timestamp, now, lang));
+  const size = small ? 'small' : 'normal';
+
   return (
-    <div role="alertdialog" aria-label="Emergency" className="fixed inset-0 z-[120] bg-editorial-ink/70 backdrop-blur-sm flex items-center justify-center p-6">
-      <div className="bg-white rounded-[40px] p-10 w-full max-w-md shadow-2xl text-center">
-        {emergencyNumber && (
-          <div className="mb-8">
-            <a href={`tel:${emergencyNumber}`} className="w-full py-7 rounded-full bg-red-600 text-white flex items-center justify-center gap-3 text-2xl font-bold shadow-xl">
-              <Phone className="w-7 h-7" />
-              Call {emergencyNumber} / اتصل
-            </a>
-            <p className="mt-4 text-sm text-gray-500">If nothing opens, dial {emergencyNumber} on any phone.</p>
-          </div>
+    <section role="alert" className={`${redBox} ${small ? 'rounded-[22px] px-4.5 py-3.5' : 'rounded-card px-4.5 pt-4.5 pb-4'}`}>
+      <h2 className={`text-alert ${small ? 'serif-22' : 'serif-28'}`}>{title}</h2>
+      {!small && closest && <p className="mt-1.5 t-18 snug font-semibold">{closest}</p>}
+      <p>{sent}</p>
+      <div className={`flex flex-wrap gap-2.5 *:grow lg:*:grow-0 ${small ? 'mt-2.5' : 'mt-4'}`}>
+        {place && (
+          <a href={mapsLink(place)} target="_blank" rel="noreferrer" className={pill({ tone: small ? 'redQuiet' : 'red', size })}>
+            <MapPin aria-hidden className="size-[1.25em] shrink-0" strokeWidth={2.2} />{w.openMaps}
+          </a>
         )}
-        <p role="status" className={`text-lg ${progress === 'failed' ? 'text-red-700 font-bold' : ''}`}>{MESSAGE[progress]}</p>
-        {!emergencyNumber && <div className="mt-6"><NoCallNote /></div>}
-        {progress === 'failed' && (
-          <button onClick={onRetry} className="mt-4 w-full py-4 rounded-full bg-editorial-ink text-white font-bold">Try the alert again</button>
-        )}
-        <button onClick={onClose} className="mt-6 py-3 px-6 underline text-gray-600">Close / إغلاق</button>
+        <Button tone="redQuiet" size={size} disabled={clearing} onClick={clear}>{clearing ? w.clearing : w.clearAlert}</Button>
       </div>
-    </div>
+      {!small && <p className="mt-3.5 t-16">{w.helpNote}</p>}
+    </section>
+  );
+}
+
+/** On the screen of the person who asked: the family knows. */
+export function MyAlert({ children }: { children: ReactNode }) {
+  const { w } = useLanguage();
+  return (
+    <section role="status" className={`${redBox} rounded-[28px] px-4.5 py-4.5`}>
+      <h2 className="serif-27 text-alert">{w.myAlert}</h2>
+      <p className="mt-1.5 t-18">{children}</p>
+    </section>
   );
 }

@@ -1,104 +1,68 @@
-import { useState } from 'react';
-import { motion } from 'motion/react';
-import { X } from 'lucide-react';
+import { FormEvent, useState } from 'react';
 import { NewReminder } from '../lib/actions';
+import { useLanguage } from '../lib/language';
+import { Button, Choices, Dialog, field, KIND_ICONS } from './ui';
 
-interface ReminderFormProps {
+/** `today` is the date where the reminder will ring. `forName` is left out when people add one for themselves. */
+export default function ReminderForm({ today, forName, onAdd, onClose }: {
   today: string;
   forName?: string;
-  onAdd: (r: NewReminder) => Promise<void>;
+  onAdd: (r: NewReminder) => Promise<unknown>;
   onClose: () => void;
-}
-
-const field = 'w-full p-4 bg-editorial-bg border-none rounded-2xl font-serif text-lg focus:ring-2 focus:ring-editorial-accent transition-all';
-const caption = 'editorial-caps text-xs text-gray-400 block mb-2';
-
-export default function ReminderForm({ today, forName, onAdd, onClose }: ReminderFormProps) {
-  const [form, setForm] = useState<NewReminder & { date: string }>({
-    title: '', time: '09:00', type: 'medication', repeat: 'daily', date: today,
-  });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
+}) {
+  const { w } = useLanguage();
+  const [form, setForm] = useState<NewReminder & { date: string }>({ title: '', time: '09:00', type: 'medication', repeat: 'daily', date: today });
+  const [state, setState] = useState<'writing' | 'saving' | 'failed'>('writing');
   const set = (changes: Partial<typeof form>) => setForm(f => ({ ...f, ...changes }));
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    setError('');
+    setState('saving');
     try {
       await onAdd(form);
       onClose();
     } catch (err) {
-      console.error('Could not add reminder:', err);
-      setError('Could not save this. Please try again.');
-      setSaving(false);
+      console.error('Could not add the reminder:', err);
+      setState('failed');
     }
   };
 
+  const label = 'mb-2 block t-17 font-semibold';
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-editorial-ink/40 backdrop-blur-sm flex items-center justify-center z-[100] p-6"
-    >
-      <form onSubmit={submit} className="bg-white rounded-[40px] p-10 w-full max-w-md shadow-2xl">
-        <div className="flex justify-between items-center mb-8">
-          <h3 className="text-2xl font-serif italic">{forName ? `New reminder for ${forName}` : 'Add Schedule Item'}</h3>
-          <button type="button" aria-label="Close" onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full transition">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="space-y-6">
-          <label className="block">
-            <span className={caption}>What's the task?</span>
-            <input required value={form.title} onChange={e => set({ title: e.target.value })} placeholder="e.g. Morning Medication" className={field} />
+    <Dialog title={forName ? w.newReminderFor(forName) : w.newReminder} onClose={onClose}>
+      <form onSubmit={submit} className="mt-4 flex flex-col gap-5">
+        <label>
+          <span className={label}>{w.what}</span>
+          <input data-first required dir="auto" maxLength={200} value={form.title} onChange={e => set({ title: e.target.value })} placeholder={w.whatExample} className={field} />
+        </label>
+        <Choices
+          name="kind" label={w.type} value={form.type}
+          options={(['medication', 'appointment', 'check-in'] as const).map(value => ({ value, label: w.kind[value], icon: KIND_ICONS[value] }))}
+          onChange={type => set({ type, repeat: type === 'appointment' ? 'once' : 'daily' })}
+        />
+        <Choices
+          name="repeat" label={w.repeats} value={form.repeat}
+          options={[{ value: 'daily', label: w.daily }, { value: 'once', label: w.once }]}
+          onChange={repeat => set({ repeat })}
+        />
+        <div className="flex flex-wrap gap-4 *:flex-[1_1_9.4rem]">
+          <label>
+            <span className={label}>{w.time}</span>
+            <input required type="time" value={form.time} onChange={e => set({ time: e.target.value })} className={field} />
           </label>
-
-          <div className="grid grid-cols-2 gap-4">
-            <label className="block">
-              <span className={caption}>Type</span>
-              <select
-                value={form.type}
-                onChange={e => {
-                  const type = e.target.value as NewReminder['type'];
-                  set({ type, repeat: type === 'appointment' ? 'once' : 'daily' });
-                }}
-                className={field}
-              >
-                <option value="medication">Medicine</option>
-                <option value="appointment">Appointment</option>
-                <option value="check-in">Check-in</option>
-              </select>
+          {form.repeat === 'once' && (
+            <label>
+              <span className={label}>{w.date}</span>
+              <input required type="date" min={today} value={form.date} onChange={e => set({ date: e.target.value })} className={field} />
             </label>
-            <label className="block">
-              <span className={caption}>Repeats</span>
-              <select value={form.repeat} onChange={e => set({ repeat: e.target.value as NewReminder['repeat'] })} className={field}>
-                <option value="daily">Every day</option>
-                <option value="once">Once</option>
-              </select>
-            </label>
-            <label className="block">
-              <span className={caption}>Time</span>
-              <input required type="time" value={form.time} onChange={e => set({ time: e.target.value })} className={field} />
-            </label>
-            {form.repeat === 'once' && (
-              <label className="block">
-                <span className={caption}>Date</span>
-                <input required type="date" min={today} value={form.date} onChange={e => set({ date: e.target.value })} className={field} />
-              </label>
-            )}
-          </div>
-
-          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-
-          <button disabled={saving || !form.title.trim()} className="w-full py-5 bg-editorial-accent text-white rounded-full font-bold shadow-lg hover:bg-black transition-all disabled:opacity-50 mt-4">
-            {saving ? 'Saving...' : 'Add to Schedule'}
-          </button>
+          )}
+        </div>
+        {state === 'failed' && <p role="alert" className="font-semibold text-alert">{w.fail.save} {w.again}</p>}
+        <div className="flex flex-wrap gap-2.5">
+          <Button type="submit" className="grow" disabled={state === 'saving' || !form.title.trim()}>{state === 'saving' ? w.saving : w.addToSchedule}</Button>
+          <Button tone="quiet" className="grow" onClick={onClose}>{w.cancel}</Button>
         </div>
       </form>
-    </motion.div>
+    </Dialog>
   );
 }

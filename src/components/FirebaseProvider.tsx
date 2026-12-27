@@ -16,55 +16,6 @@ if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === 'true') {
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
 }
 
-// Error Handling Infrastructure
-export enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-export interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  }
-}
-
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || []
-    },
-    operationType,
-    path
-  };
-  const jsonError = JSON.stringify(errInfo);
-  console.error('Firestore Error: ', jsonError);
-  throw new Error(jsonError);
-}
-
 // Connection Validation
 async function testConnection() {
   try {
@@ -84,6 +35,8 @@ interface FirebaseContextType {
   user: User | null;
   profile: UserProfile | null;
   loading: boolean;
+  /** Still loading, because there is no connection */
+  offline: boolean;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
@@ -91,32 +44,42 @@ interface FirebaseContextType {
   adoptProfile: (profile: UserProfile) => void;
 }
 
+const RETRY_MS = 3000;
+
 const FirebaseContext = createContext<FirebaseContextType | undefined>(undefined);
 
 export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, async (u) => {
+    let turn = 0; // goes up when someone else signs in, or nobody: what was still loading then no longer counts
+    const stop = onAuthStateChanged(auth, async (u) => {
+      const mine = ++turn;
       setUser(u);
-      if (u) {
-        const path = `profiles/${u.uid}`;
-        try {
-          const docRef = doc(db, 'profiles', u.uid);
-          const docSnap = await getDoc(docRef);
-          if (docSnap.exists()) {
-            setProfile(docSnap.data() as UserProfile);
-          }
-        } catch (error) {
-          handleFirestoreError(error, OperationType.GET, path);
-        }
-      } else {
+      setOffline(false);
+      if (!u) {
         setProfile(null);
+        return setLoading(false);
       }
-      setLoading(false);
+      setLoading(true); // until we know whether they have a profile, or a first visit would be shown to everyone
+      while (mine === turn) {
+        try {
+          const saved = await getDoc(doc(db, 'profiles', u.uid));
+          if (mine !== turn) return;
+          if (saved.exists()) setProfile(saved.data() as UserProfile);
+          return setLoading(false);
+        } catch (err: any) {
+          // A tablet can start before the Wi-Fi does: keep trying, so that nobody has to refresh the page
+          console.error('Could not load the profile:', err);
+          if (mine === turn) setOffline(err.code === 'unavailable');
+          await new Promise(resolve => setTimeout(resolve, RETRY_MS));
+        }
+      }
     });
+    return () => { turn++; stop(); };
   }, []);
 
   const signInWithGoogle = async () => {
@@ -135,7 +98,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <FirebaseContext.Provider value={{ user, profile, loading, signInWithGoogle, signOut, updateProfile, adoptProfile: setProfile }}>
+    <FirebaseContext.Provider value={{ user, profile, loading, offline, signInWithGoogle, signOut, updateProfile, adoptProfile: setProfile }}>
       {children}
     </FirebaseContext.Provider>
   );

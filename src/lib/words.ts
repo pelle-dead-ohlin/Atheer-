@@ -1,0 +1,352 @@
+// Every word Atheer shows, in both languages. `ar` has the type of `en`, so a missing word stops the type check.
+//
+// Arabic: avoid forms that depend on whether the person is a man or a woman, because the app does not know.
+// Digits stay 0-9 in both: the Arabic zero is a small dot, which is hard to see with weak eyesight.
+
+export type Lang = 'en' | 'ar';
+
+/** Keeps a name, or anything else a person typed, in its own direction inside a sentence. */
+const own = (text: string) => `\u2068${text}\u2069`;
+
+const count = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+const arabicForm = new Intl.PluralRules('ar');
+/** Arabic counts differently for one, two, 3-10, 11-99 and round hundreds. */
+function arabicCount(n: number, one: string, two: string, few: string, many: string, other: string) {
+  return { zero: other, one, two, few, many, other }[arabicForm.select(n)];
+}
+
+const en = {
+  dir: 'ltr' as 'ltr' | 'rtl',
+  other: 'العربية', // the other language, in its own name
+  otherLang: 'ar' as Lang,
+
+  title: 'Atheer Family Care', app: 'Atheer', care: 'Family Care', loading: 'Opening Atheer…', noConnection: 'No connection. Atheer will open as soon as it’s back.',
+  close: 'Close', cancel: 'Cancel', back: 'Back', on: 'On', off: 'Off', show: 'Show', hide: 'Hide', saving: 'Saving…',
+  ok: 'OK', yes: 'Yes', comma: ', ', you: 'you',
+  dark: 'Dark colours', buttons: 'Language, voice and chat', chat: 'Chat', talkTo: 'Talk to Atheer',
+
+  // ---- Family screen
+  overview: 'Family Overview',
+  noAlerts: 'No open alerts',
+  openAlerts: (n: number) => count(n, '1 open alert', `${n} open alerts`),
+  missed: (n: number) => count(n, '1 reminder not marked done', `${n} reminders not marked done`),
+  due: (n: number) => count(n, '1 reminder due now', `${n} reminders due now`),
+  clear: 'Nothing needs you right now',
+  nextIs: (title: string, time: string) => `Next is ${own(title)} at ${time}.`,
+  caringFor: 'Caring for',
+  nobodyYet: 'Nobody to care for yet',
+  nobodyYetText: 'When the person you care for joins with your family code, their day shows here.',
+  seeCode: 'See the family code',
+
+  // ---- Schedule
+  schedule: 'Care schedule', today: 'Today', later: 'Later today', comingUp: 'Coming up',
+  edit: 'Edit', finish: 'Finish', add: 'Add a reminder', undo: 'Undo', done: 'Done',
+  kind: { medication: 'Medicine', appointment: 'Appointment', 'check-in': 'Check-in' },
+  notMarked: 'Not marked done', dueNow: 'Due now', tomorrow: 'Starts tomorrow', anyTime: 'Any time',
+  mayHaveMissed: (name: string) => `${own(name)} may have missed it.`,
+  waitingFor: (name: string) => `Waiting for ${own(name)}.`,
+  markDone: 'Mark as done', markOne: (title: string) => `Mark “${own(title)}” as done`,
+  doneBy: (name: string) => `Done by ${own(name)}`, doneByYou: 'Done by you',
+  nothingScheduled: 'Nothing scheduled.', nothingLater: 'Nothing else today.',
+  count: (done: number, total: number) => `${done} of ${total} done`,
+  localTime: (name: string, time: string) => `Times are ${own(name)}’s local time, now ${time}.`,
+  remove: (title: string) => `Remove “${own(title)}”`,
+  removeAsk: (title: string) => `Remove “${own(title)}” from the schedule?`, removeYes: 'Remove',
+  snooze: 'Remind me in 10 minutes', snoozed: (time: string) => `You’ll be reminded again at ${time}.`,
+  moreWaiting: (n: number) => `${n} more waiting`,
+  reminderAt: (time: string) => `Reminder for ${time}`,
+
+  newReminder: 'New reminder', newReminderFor: (name: string) => `New reminder for ${own(name)}`,
+  what: 'What is it for?', whatExample: 'For example, morning tablet',
+  type: 'Kind', repeats: 'How often', daily: 'Every day', once: 'Once', time: 'Time', date: 'Date', addToSchedule: 'Add to the schedule',
+
+  // ---- Map and location
+  map: 'Family map', openMap: 'Open map', zoomIn: 'Zoom in', zoomOut: 'Zoom out', googleMaps: 'Open in Google Maps',
+  centre: (name: string) => `Centre on ${own(name)}`,
+  closest: (name: string, far: string) => `${own(name)} is closest, ${far} away`,
+  youClosest: (far: string) => `You are closest, ${far} away`,
+  nobodySharing: 'No family member is sharing their location.',
+  notSharing: (name: string) => `${own(name)} isn’t sharing a location. “Share my location” on their own screen turns it on.`,
+  updatedNow: 'Updated just now', lastSeen: (name: string, ago: string) => `${own(name)} was last seen ${ago}.`,
+  // Pieces of a line about one person, joined with commas
+  person: {
+    you: 'you', family: 'family member', elderly: 'being cared for', away: (far: string) => `${far} away`,
+    locationOn: 'location on', locationOff: 'location off', now: 'updated just now', seen: (ago: string) => `last seen ${ago}`,
+  },
+  share: 'Share my location', shareOn: 'Your family can see where you are while Atheer is open.', shareOff: 'Turn it on to let your family see where you are.',
+  locationProblem: {
+    unsupported: 'This device cannot share its location.',
+    blocked: 'Location is blocked. Allow it for Atheer in your browser settings.',
+    searching: 'Looking for your location…',
+  },
+
+  // ---- Notes
+  notes: 'Notes', addNote: 'Add a note', allNotes: 'See all notes', earlierNotes: 'See earlier notes',
+  noNotes: 'No notes yet.', newNote: 'New note', noteLabel: 'What happened?', noteExample: 'Medicine given, meal eaten…', saveNote: 'Save note',
+  familyNote: 'Family note', noteBy: (who: string, at: string) => `${own(who)}, ${at}`,
+
+  // ---- Asking for help
+  help: {
+    manual_sos: (name: string) => `${own(name)} asked for help`,
+    emergency_services: (name: string) => `${own(name)} needs the emergency services`,
+    voice_emergency: (name: string) => `Atheer heard a possible emergency: ${own(name)}`,
+    unresponsive: (name: string) => `Atheer heard a possible emergency: ${own(name)}`, // how older versions saved voice alerts
+    fall: (name: string) => `Possible fall: ${own(name)}`,
+    missed_medication: (name: string) => `Missed medicine: ${own(name)}`,
+  },
+  someone: 'Someone',
+  sentToday: (time: string, ago: string) => `Sent at ${time}, ${ago}`, sent: (at: string) => `Sent ${at}`,
+  openMaps: 'Open location in Maps', clearAlert: 'Clear alert', clearing: 'Clearing…',
+  helpNote: 'Everyone in the family sees this until someone clears it.',
+  helpNeeded: 'Atheer: help needed', see: 'See',
+
+  assist: 'I need assistance',
+  helpAsk: 'Ask your family for help?', alertFamily: 'Alert family',
+  helpText: 'Your family gets an alert in Atheer, with your location if this device allows it.',
+  helpTextCall: 'Both also alert your family in Atheer, with your location if this device allows it.',
+  noCall: 'Atheer does not call an ambulance.',
+  call: (number: string) => `Call ${own(number)}`, ifNothing: (number: string) => `If nothing opens, dial ${own(number)} on any phone.`,
+  sending: 'Alerting your family…',
+  alertSent: 'Alert sent', alertSentText: 'Your family sees it when they have Atheer open, so phone them too if you need them now.',
+  alertFailed: 'The alert was not sent', alertFailedText: 'Your family could NOT be alerted. Please phone them.', alertAgain: 'Try the alert again',
+  myAlert: 'Your family has been alerted', myAlertText: (at: string) => `Sent ${at}. It stays open until a family member clears it.`,
+
+  // ---- Family panel
+  familyOf: (name: string) => `${own(name)}’s family`, myFamily: 'My family',
+  sound: 'Alert sound', soundText: 'Hear it on this device when someone asks for help.', turnOn: 'Turn on',
+  code: 'Family code', codeText: 'Anyone who has the code can join. If you make a new one, the old one stops working.', hidden: 'Hidden',
+  copy: 'Copy', copied: 'Copied', newCode: 'Make a new code',
+  newCodeAsk: 'Make a new family code? The current one stops working. Everyone already in the family stays.', newCodeYes: 'Make a new code',
+  emergencyNumber: 'Emergency number', change: 'Change', numberAsk: 'Which number should the emergency button call?', numberWrong: 'Please enter a phone number, for example 998.',
+  signOut: 'Sign out',
+
+  // ---- Chat
+  familyChat: 'Family chat', message: 'Message the family', send: 'Send', onItsWay: 'Sending…', noMessages: 'No messages yet.', latest: 'The latest 50 messages',
+
+  // ---- Talk to Atheer
+  speakIn: 'Speak in', earlier: 'Earlier', more: 'Show more', noTalks: 'Nothing yet. What you ask Atheer shows here.',
+  talk: {
+    ready: 'Ready when you are', waiting: 'Waiting for the microphone…', listening: 'Listening…', thinking: 'Thinking…',
+    start: 'Tap to talk', stop: 'Tap to stop',
+    noSpeech: 'I didn’t hear anything. Try again?',
+    blocked: 'The microphone is blocked. Allow it for Atheer in your browser settings.',
+    offline: 'The connection was lost. Please try again.',
+    failed: 'Could not start the microphone.',
+    unsupported: 'This browser can’t listen. Please use Chrome or Edge.',
+    unreachable: 'I couldn’t reach Atheer. Please try again.',
+  },
+
+  // ---- The elderly person's own screen
+  greeting: (hour: number): string => (hour < 12 ? 'Good morning,' : hour < 18 ? 'Good afternoon,' : 'Good evening,'),
+  feel: 'How are you feeling today?', sayIt: 'Say it', writeIt: 'Write it',
+  youSaid: (at: string) => `You said ${at}:`, youSaidToday: (time: string) => `You said at ${time}:`, nothingSaid: 'No check-ins yet.',
+  remindersOn: 'Turn on reminders', remindersOnText: 'Plays a sound and keeps the screen on. Leave Atheer open to hear them.',
+  soundBack: 'Turn the sound back on', soundBackText: 'Needed once each time Atheer is opened.',
+
+  // ---- When a save does not work
+  fail: {
+    done: 'Could not mark this as done.', undo: 'Could not undo this.', remove: 'Could not remove this.', save: 'Could not save this.',
+    clear: 'Could not clear the alert.', code: 'Could not change the code.', number: 'Could not change the number.', send: 'Could not send this.',
+  },
+  again: 'Please try again.',
+
+  // ---- Sign-in
+  signIn: {
+    tagline: 'Reminders, messages and location for the whole family',
+    google: 'Continue with Google', or: 'or use an email or username',
+    login: 'Email or username', password: 'Password', hint: 'At least 8 characters. Without an email, a forgotten password can’t be reset.',
+    submit: 'Sign in', create: 'Create account', haveAccount: 'I have an account', newAccount: 'Create an account', forgot: 'Forgot password?',
+    emailFirst: 'Enter your email first, then press “Forgot password?” again. An account with only a username has no email to send a reset link to.',
+    resetSent: 'If this email has a password account, a reset link is on its way.',
+  },
+  signInError: {
+    wrong: 'That login or password is not right.',
+    taken: 'That email or username is taken. Sign in instead, or use Google if you joined with it.',
+    login: 'Use a full email address, or a username with only English letters, numbers, dots and dashes.',
+    tooMany: 'Too many tries. Please wait a few minutes.',
+    offline: 'No connection. Check your internet and try again.',
+    popup: 'Your browser blocked the Google window. Allow pop-ups and try again.',
+    weak: 'Please choose a longer password.',
+    other: 'Could not sign in. Please try again.',
+  },
+
+  // ---- First visit
+  setup: {
+    welcome: 'Welcome to Atheer', first: 'First, a little about you', name: 'Your name', nameExample: 'For example, Sara Hassan',
+    who: 'Which one are you?', family: 'Family member', familyText: 'I help look after someone', elderly: 'Being cared for', elderlyText: 'My family looks after me',
+    next: 'Next', yourFamily: 'Your family', choose: 'Start a new family here, or join one with its code.',
+    start: 'Start a new family', join: 'Join with a code',
+    familyName: 'Name for this family', familyNameExample: 'For example, Hassan family',
+    codeText: '8 letters and numbers. Anyone in the family can find it in Atheer, under the round initial at the top.',
+    startButton: 'Start this family', joinButton: 'Join this family', working: 'Setting up…',
+    signedInAs: (account: string) => `Signed in as ${own(account)}.`, signedIn: 'Signed in.', another: 'Use another account',
+    codeNotFound: 'That family code was not found. Check it, and ask a family member to open Atheer once if it still fails.',
+    failed: 'Atheer couldn’t save this. Check the details and try again.',
+  },
+};
+
+export type Words = typeof en;
+
+const ar: Words = {
+  dir: 'rtl', other: 'English', otherLang: 'en',
+
+  title: 'أثير، رعاية العائلة', app: 'أثير', care: 'رعاية العائلة', loading: 'جارٍ فتح أثير…', noConnection: 'لا يوجد اتصال بالإنترنت. سيُفتح أثير تلقائيًا عند عودة الاتصال.',
+  close: 'إغلاق', cancel: 'إلغاء', back: 'رجوع', on: 'مفعّل', off: 'متوقف', show: 'إظهار', hide: 'إخفاء', saving: 'جارٍ الحفظ…',
+  ok: 'حسنًا', yes: 'نعم', comma: '، ', you: 'أنت',
+  dark: 'ألوان داكنة', buttons: 'اللغة والصوت والمحادثة', chat: 'المحادثة', talkTo: 'التحدث إلى أثير',
+
+  overview: 'نظرة على العائلة',
+  noAlerts: 'لا توجد تنبيهات مفتوحة',
+  openAlerts: n => arabicCount(n, 'تنبيه واحد مفتوح', 'تنبيهان مفتوحان', `${n} تنبيهات مفتوحة`, `${n} تنبيهًا مفتوحًا`, `${n} تنبيه مفتوح`),
+  missed: n => arabicCount(n, 'تذكير واحد لم يتم تأكيده', 'تذكيران لم يتم تأكيدهما', `${n} تذكيرات لم يتم تأكيدها`, `${n} تذكيرًا لم يتم تأكيدها`, `${n} تذكير لم يتم تأكيدها`),
+  due: n => arabicCount(n, 'تذكير واحد حان وقته', 'تذكيران حان وقتهما', `${n} تذكيرات حان وقتها`, `${n} تذكيرًا حان وقتها`, `${n} تذكير حان وقتها`),
+  clear: 'لا شيء ينتظرك الآن',
+  nextIs: (title, time) => `التالي: ${own(title)} الساعة ${time}.`,
+  caringFor: 'تحت الرعاية',
+  nobodyYet: 'لا يوجد أحد تحت الرعاية بعد',
+  nobodyYetText: 'يظهر الجدول هنا بعد انضمام الشخص الذي ترعاه العائلة باستخدام رمز العائلة.',
+  seeCode: 'عرض رمز العائلة',
+
+  schedule: 'جدول الرعاية', today: 'اليوم', later: 'بقية اليوم', comingUp: 'لاحقًا',
+  edit: 'تعديل', finish: 'إنهاء التعديل', add: 'إضافة تذكير', undo: 'تراجع', done: 'تم',
+  kind: { medication: 'دواء', appointment: 'موعد', 'check-in': 'اطمئنان' },
+  notMarked: 'لم يتم التأكيد', dueNow: 'حان الوقت', tomorrow: 'يبدأ غدًا', anyTime: 'أي وقت',
+  mayHaveMissed: name => `ربما فات ${own(name)} هذا التذكير.`,
+  waitingFor: name => `في انتظار التأكيد من ${own(name)}.`,
+  markDone: 'وضع علامة «تم»', markOne: title => `وضع علامة «تم» على ${own(title)}`,
+  doneBy: name => `تم بواسطة ${own(name)}`, doneByYou: 'تم بواسطتك',
+  nothingScheduled: 'لا يوجد شيء في الجدول.', nothingLater: 'لا شيء آخر اليوم.',
+  count: (done, total) => `تم ${done} من ${total}`,
+  localTime: (name, time) => `الأوقات بالتوقيت المحلي عند ${own(name)}، والساعة هناك الآن ${time}.`,
+  remove: title => `إزالة «${own(title)}»`,
+  removeAsk: title => `إزالة «${own(title)}» من الجدول؟`, removeYes: 'إزالة',
+  snooze: 'ذكرني بعد 10 دقائق', snoozed: time => `سيصلك التذكير مرة أخرى الساعة ${time}.`,
+  moreWaiting: n => `في الانتظار أيضًا: ${n}`,
+  reminderAt: time => `تذكير الساعة ${time}`,
+
+  newReminder: 'تذكير جديد', newReminderFor: name => `تذكير جديد من أجل ${own(name)}`,
+  what: 'ما هو التذكير؟', whatExample: 'مثال: حبة الصباح',
+  type: 'النوع', repeats: 'التكرار', daily: 'كل يوم', once: 'مرة واحدة', time: 'الوقت', date: 'التاريخ', addToSchedule: 'إضافة إلى الجدول',
+
+  map: 'خريطة العائلة', openMap: 'فتح الخريطة', zoomIn: 'تكبير', zoomOut: 'تصغير', googleMaps: 'فتح في خرائط Google',
+  centre: name => `العودة إلى ${own(name)}`,
+  closest: (name, far) => `الأقرب ${own(name)}، على بُعد ${far}`,
+  youClosest: far => `الأقرب أنت، على بُعد ${far}`,
+  nobodySharing: 'لا أحد من العائلة يشارك موقعه الآن.',
+  notSharing: name => `موقع ${own(name)} غير متاح الآن. يمكن تشغيله من «مشاركة موقعي» في الشاشة الخاصة بصاحب الموقع.`,
+  updatedNow: 'آخر تحديث: الآن', lastSeen: (name, ago) => `آخر ظهور: ${own(name)}، ${ago}.`,
+  person: {
+    you: 'أنت', family: 'من العائلة', elderly: 'تحت الرعاية', away: far => `على بُعد ${far}`,
+    locationOn: 'الموقع مفعّل', locationOff: 'الموقع متوقف', now: 'آخر تحديث: الآن', seen: ago => `آخر ظهور ${ago}`,
+  },
+  share: 'مشاركة موقعي', shareOn: 'ترى العائلة مكانك ما دام أثير مفتوحًا.', shareOff: 'عند تشغيلها ترى العائلة مكانك.',
+  locationProblem: {
+    unsupported: 'هذا الجهاز لا يمكنه مشاركة موقعه.',
+    blocked: 'الموقع محظور. يمكن السماح به لأثير من إعدادات المتصفح.',
+    searching: 'جارٍ البحث عن موقعك…',
+  },
+
+  notes: 'ملاحظات', addNote: 'إضافة ملاحظة', allNotes: 'كل الملاحظات', earlierNotes: 'الملاحظات السابقة',
+  noNotes: 'لا توجد ملاحظات بعد.', newNote: 'ملاحظة جديدة', noteLabel: 'ماذا حدث؟', noteExample: 'مثال: تم أخذ الدواء، تم تناول الغداء', saveNote: 'حفظ الملاحظة',
+  familyNote: 'ملاحظة من العائلة', noteBy: (who, at) => `${own(who)}، ${at}`,
+
+  help: {
+    manual_sos: name => `${own(name)}: «أحتاج مساعدة»`,
+    emergency_services: name => `${own(name)}: مطلوب خدمات الطوارئ`,
+    voice_emergency: name => `سمع أثير ما قد يكون حالة طارئة: ${own(name)}`,
+    unresponsive: name => `سمع أثير ما قد يكون حالة طارئة: ${own(name)}`,
+    fall: name => `احتمال سقوط: ${own(name)}`,
+    missed_medication: name => `دواء فائت: ${own(name)}`,
+  },
+  someone: 'أحد أفراد العائلة',
+  sentToday: (time, ago) => `أُرسل الساعة ${time}، ${ago}`, sent: at => `أُرسل ${at}`,
+  openMaps: 'فتح الموقع في الخرائط', clearAlert: 'إغلاق التنبيه', clearing: 'جارٍ الإغلاق…',
+  helpNote: 'يظهر هذا لكل العائلة حتى يغلقه أحد أفرادها.',
+  helpNeeded: 'أثير: طلب مساعدة', see: 'عرض',
+
+  assist: 'أحتاج مساعدة',
+  helpAsk: 'طلب المساعدة من العائلة؟', alertFamily: 'تنبيه العائلة',
+  helpText: 'يصل إلى عائلتك تنبيه في أثير، مع موقعك إذا سمح الجهاز بذلك.',
+  helpTextCall: 'في الحالتين يصل إلى عائلتك تنبيه في أثير، مع موقعك إذا سمح الجهاز بذلك.',
+  noCall: 'أثير لا يتصل بالإسعاف.',
+  call: number => `الاتصال بالرقم ${own(number)}`, ifNothing: number => `إذا لم يُفتح شيء، يمكن طلب الرقم ${own(number)} من أي هاتف.`,
+  sending: 'جارٍ تنبيه العائلة…',
+  alertSent: 'تم إرسال التنبيه', alertSentText: 'تراه العائلة عندما يكون أثير مفتوحًا لديها، لذلك من الأفضل الاتصال بها أيضًا إذا كانت الحاجة عاجلة.',
+  alertFailed: 'لم يُرسل التنبيه', alertFailedText: 'تعذر تنبيه العائلة. يرجى الاتصال بها هاتفيًا.', alertAgain: 'إعادة إرسال التنبيه',
+  myAlert: 'تم تنبيه العائلة', myAlertText: at => `أُرسل ${at}. يبقى مفتوحًا حتى يغلقه أحد أفراد العائلة.`,
+
+  familyOf: name => `عائلة ${own(name)}`, myFamily: 'عائلتي',
+  sound: 'صوت التنبيه', soundText: 'يصدر من هذا الجهاز عند طلب المساعدة.', turnOn: 'تشغيل',
+  code: 'رمز العائلة', codeText: 'كل من لديه الرمز يمكنه الانضمام. عند إنشاء رمز جديد يتوقف الرمز القديم عن العمل.', hidden: 'مخفي',
+  copy: 'نسخ', copied: 'تم النسخ', newCode: 'إنشاء رمز جديد',
+  newCodeAsk: 'إنشاء رمز جديد للعائلة؟ سيتوقف الرمز الحالي عن العمل، ويبقى كل من في العائلة.', newCodeYes: 'إنشاء رمز جديد',
+  emergencyNumber: 'رقم الطوارئ', change: 'تغيير', numberAsk: 'ما الرقم الذي يتصل به زر الطوارئ؟', numberWrong: 'يرجى إدخال رقم هاتف، مثل 998.',
+  signOut: 'تسجيل الخروج',
+
+  familyChat: 'محادثة العائلة', message: 'رسالة إلى العائلة', send: 'إرسال', onItsWay: 'جارٍ الإرسال…', noMessages: 'لا توجد رسائل بعد.', latest: 'أحدث 50 رسالة',
+
+  speakIn: 'لغة الكلام', earlier: 'سابقًا', more: 'عرض المزيد', noTalks: 'لا شيء بعد. تظهر هنا الأسئلة وإجابات أثير.',
+  talk: {
+    ready: 'أثير جاهز', waiting: 'في انتظار الميكروفون…', listening: 'أنا أسمع…', thinking: 'أفكر…',
+    start: 'بدء التحدث', stop: 'إيقاف',
+    noSpeech: 'لم أسمع شيئًا. لنحاول مرة أخرى.',
+    blocked: 'الميكروفون محظور. يمكن السماح به لأثير من إعدادات المتصفح.',
+    offline: 'انقطع الاتصال. يرجى المحاولة مرة أخرى.',
+    failed: 'تعذر تشغيل الميكروفون.',
+    unsupported: 'هذا المتصفح لا يدعم الاستماع. يمكن استخدام Chrome أو Edge.',
+    unreachable: 'تعذر الاتصال بأثير. يرجى المحاولة مرة أخرى.',
+  },
+
+  greeting: () => 'أهلاً،',
+  feel: 'كيف حالك اليوم؟', sayIt: 'بالصوت', writeIt: 'بالكتابة',
+  youSaid: at => `رسالتك ${at}:`, youSaidToday: time => `رسالتك الساعة ${time}:`, nothingSaid: 'لا توجد رسائل اطمئنان بعد.',
+  remindersOn: 'تشغيل التذكير', remindersOnText: 'يصدر صوتًا ويُبقي الشاشة مضاءة. يجب أن يبقى أثير مفتوحًا لسماعه.',
+  soundBack: 'إعادة تشغيل الصوت', soundBackText: 'مطلوب مرة واحدة عند كل فتح لأثير.',
+
+  fail: {
+    done: 'تعذر التأكيد.', undo: 'تعذر التراجع.', remove: 'تعذرت الإزالة.', save: 'تعذر الحفظ.',
+    clear: 'تعذر إغلاق التنبيه.', code: 'تعذر تغيير الرمز.', number: 'تعذر تغيير الرقم.', send: 'تعذر الإرسال.',
+  },
+  again: 'يرجى المحاولة مرة أخرى.',
+
+  signIn: {
+    tagline: 'تذكير ورسائل ومشاركة موقع لكل العائلة',
+    google: 'المتابعة بحساب Google', or: 'أو بالبريد الإلكتروني أو اسم المستخدم',
+    login: 'البريد الإلكتروني أو اسم المستخدم', password: 'كلمة المرور', hint: '8 أحرف على الأقل. بدون بريد إلكتروني لا يمكن استعادة كلمة المرور المنسية.',
+    submit: 'تسجيل الدخول', create: 'إنشاء الحساب', haveAccount: 'لدي حساب', newAccount: 'إنشاء حساب جديد', forgot: 'نسيت كلمة المرور؟',
+    emailFirst: 'يجب كتابة البريد الإلكتروني أولاً، ثم الضغط على «نسيت كلمة المرور؟» مرة أخرى. الحساب الذي له اسم مستخدم فقط ليس له بريد يصل إليه رابط الاستعادة.',
+    resetSent: 'إذا كان لهذا البريد حساب بكلمة مرور، فسيصل إليه رابط الاستعادة قريبًا.',
+  },
+  signInError: {
+    wrong: 'بيانات الدخول غير صحيحة.',
+    taken: 'هذا البريد أو اسم المستخدم له حساب من قبل. يمكن تسجيل الدخول به، أو المتابعة بحساب Google إذا كان التسجيل به.',
+    login: 'يجب كتابة بريد إلكتروني كامل، أو اسم مستخدم من حروف إنجليزية وأرقام ونقاط وشرطات فقط.',
+    tooMany: 'محاولات كثيرة. يرجى الانتظار بضع دقائق.',
+    offline: 'لا يوجد اتصال. يرجى التحقق من الإنترنت والمحاولة مرة أخرى.',
+    popup: 'منع المتصفح نافذة Google. يرجى السماح بالنوافذ المنبثقة والمحاولة مرة أخرى.',
+    weak: 'يرجى اختيار كلمة مرور أطول.',
+    other: 'تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى.',
+  },
+
+  setup: {
+    welcome: 'مرحبًا بك في أثير', first: 'نبدأ بالتعارف', name: 'الاسم', nameExample: 'مثال: سارة حسن',
+    who: 'ما دورك في العائلة؟', family: 'من العائلة', familyText: 'أساعد في الرعاية', elderly: 'تحت الرعاية', elderlyText: 'عائلتي تعتني بي',
+    next: 'التالي', yourFamily: 'العائلة', choose: 'يمكن إنشاء عائلة جديدة هنا، أو الانضمام إلى عائلة برمزها.',
+    start: 'عائلة جديدة', join: 'الانضمام برمز',
+    familyName: 'اسم لهذه العائلة', familyNameExample: 'مثال: عائلة حسن',
+    codeText: '8 حروف إنجليزية وأرقام. يجده أي فرد من العائلة في أثير، تحت الحرف داخل الدائرة في أعلى الشاشة.',
+    startButton: 'إنشاء العائلة', joinButton: 'الانضمام إلى العائلة', working: 'جارٍ الإعداد…',
+    signedInAs: account => `الحساب الحالي: ${own(account)}.`, signedIn: 'تم تسجيل الدخول.', another: 'استخدام حساب آخر',
+    codeNotFound: 'لم يتم العثور على رمز العائلة. يرجى التحقق منه، وإذا تكرر ذلك فيجب أن يفتح أحد أفراد العائلة أثير مرة واحدة.',
+    failed: 'تعذر الحفظ. يرجى التحقق من البيانات والمحاولة مرة أخرى.',
+  },
+};
+
+export const WORDS: Record<Lang, Words> = { en, ar };
+
+/** "Being cared for, location on": short pieces joined into one line that starts with a capital */
+export function line(w: Words, ...pieces: (string | false | undefined)[]): string {
+  const text = pieces.filter(Boolean).join(w.comma);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { askForNotifications, chime, unlockAudio } from '../lib/notify';
+import { recall, remember } from '../lib/store';
 
 const KEY = 'atheer_alerts_on';
 
@@ -23,7 +24,7 @@ export function useNow(everyMs = 15000) {
  * sleeping once turned on, because a sleeping device can't sound a reminder.
  */
 export function useDeviceAlerts(keepAwake: boolean) {
-  const [enabled, setEnabled] = useState(() => localStorage.getItem(KEY) === '1');
+  const [enabled, setEnabled] = useState(() => recall(KEY) === '1');
 
   // Sound needs one tap after every page load, and phones can suspend it in the background
   const [soundOn, setSoundOn] = useState(false);
@@ -66,7 +67,7 @@ export function useDeviceAlerts(keepAwake: boolean) {
 
   const enable = async () => {
     const sound = unlockAudio(); // has to start inside the tap
-    localStorage.setItem(KEY, '1');
+    remember(KEY, '1');
     setEnabled(true);
     try {
       await askForNotifications();

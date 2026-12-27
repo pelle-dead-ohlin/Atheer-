@@ -1,0 +1,114 @@
+import { resolveAlert } from '../lib/actions';
+import { needsSomeone, todayProgress } from '../lib/care';
+import { useLanguage } from '../lib/language';
+import { EmergencyAlert, UserProfile } from '../types';
+import { useAsk } from './Ask';
+import { AlertCard, helpTitle } from './EmergencyPanel';
+import { FamilyRow } from './FamilyPanel';
+import { BottomBar, column, Header, Trio, useWide } from './Frame';
+import { HomeProps } from './Home';
+import { MapCard, useNearest } from './MapCoordination';
+import { NoteList } from './Notes';
+import Schedule from './Schedule';
+import { AddButton, Button, Card, field, Heading, Status, TextButton } from './ui';
+
+function CallForHelp({ alert, small, home }: { alert: EmergencyAlert; small: boolean; home: HomeProps }) {
+  const { w } = useLanguage();
+  const { save } = useAsk();
+  const person = home.people.find(p => p.uid === (alert.raisedBy || alert.elderlyId));
+  return (
+    <AlertCard
+      alert={alert} small={small} now={home.now} title={helpTitle(w, alert, home.members)}
+      closest={useNearest(home.people, person)?.text} place={person?.at || alert.location}
+      onClear={() => save(() => resolveAlert(home.profile, alert.id), w.fail.clear)}
+    />
+  );
+}
+
+/** A family member's screen: what needs someone, the day, the map and the notes. */
+export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
+  home: HomeProps;
+  elders: UserProfile[];
+  onCareFor: (uid: string) => void;
+  zoneNote?: string;
+}) {
+  const { w } = useLanguage();
+  const wide = useWide();
+  const { profile, caredFor, people, members, reminders, logs, alerts, now, open } = home;
+
+  const { missed, due } = todayProgress(reminders), next = reminders.find(r => r.state === 'upcoming' && r.time);
+  const calm = alerts.length === 0 && needsSomeone(reminders).length === 0;
+  const overview = (
+    <div>
+      <h1 className={`lang-ar:tracking-normal ${wide ? 'serif-34' : 'serif-32'} tracking-[-.01em]`}>{w.overview}</h1>
+      {(caredFor || alerts.length > 0) && (
+        <Status colour={alerts.length ? 'alert' : calm ? 'live' : 'amber'} className="mt-1.5">
+          {alerts.length ? w.openAlerts(alerts.length) : due ? w.due(due) : missed ? w.missed(missed) : w.clear}
+        </Status>
+      )}
+      {calm && next && <p className="mt-1.5 text-soft">{w.nextIs(next.title, next.time)}</p>}
+      {elders.length > 1 && (
+        <label className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 t-17 font-semibold">
+          {w.caringFor}
+          <select value={caredFor?.uid} onChange={e => onCareFor(e.target.value)} className={`${field} min-w-40 flex-1 font-semibold`}>
+            {elders.map(m => <option key={m.uid} value={m.uid}>{m.displayName}</option>)}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+
+  const calls = alerts.map((alert, i) => <CallForHelp key={alert.id} alert={alert} small={i > 0} home={home} />);
+  const day = caredFor ? <Schedule key={caredFor.uid} reminders={reminders} name={caredFor.displayName} me={profile.displayName} wide={wide} note={zoneNote} actions={home.actions} /> : (
+    <div className={wide ? '' : 'pb-2'}>
+      <h2 className="serif-24">{w.nobodyYet}</h2>
+      <p className="mt-1.5 mb-4">{w.nobodyYetText}</p>
+      <Button onClick={() => open('family')}>{w.seeCode}</Button>
+    </div>
+  );
+  const newest = wide ? 3 : 2;
+  const notes = caredFor && (
+    <>
+      <Heading title={w.notes}><AddButton label={w.addNote} onClick={() => open('note')} /></Heading>
+      <div className="mt-2.5 mb-1"><NoteList logs={logs.slice(0, newest)} members={members} me={profile.uid} now={now} onCard={!wide} /></div>
+      {logs.length > newest && <TextButton onClick={() => open('notes')}>{w.allNotes}</TextButton>}
+    </>
+  );
+  const map = <MapCard people={people} caredFor={caredFor?.uid} now={now} location={home.location} height={wide ? 'h-44' : 'h-[222px]'} onOpen={() => open('map')} />;
+  const family = <FamilyRow people={people} title={home.familyTitle} small={wide} onClick={() => open('family')} />;
+  const trio = <Trio size={wide ? 'wide' : 'phone'} onTalk={home.talk} onChat={() => open('chat')} />;
+
+  if (!wide) return (
+    <div className="flex min-h-dvh flex-col">
+      <Header end={home.avatar} />
+      <main className={`${column} flex flex-1 flex-col gap-4.5 pt-5 pb-6.5`}>
+        {overview}
+        {calls}
+        <Card className="px-4.5 pt-4 pb-2">{day}</Card>
+        {map}
+        {notes && <Card className="px-4.5 pt-4 pb-2.5">{notes}</Card>}
+        {family}
+      </main>
+      <BottomBar>{trio}</BottomBar>
+    </div>
+  );
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <Header wide end={home.avatar}>
+        <Status colour={alerts.length ? 'alert' : 'live'} className="me-2.5">{alerts.length ? w.openAlerts(alerts.length) : w.noAlerts}</Status>
+      </Header>
+      <main className="flex flex-1 flex-col">
+        {calls.length > 0 && <div className="grid gap-4 border-b border-line px-8 py-6">{calls}</div>}
+        <div className="flex flex-1">
+          <div className="flex min-w-0 flex-[1_1_17.5rem] flex-col gap-7 ps-8 pe-6.5 pt-7">
+            {overview}
+            {notes && <section>{notes}</section>}
+            <div className="sticky bottom-0 mt-auto bg-ground pt-2.5 pb-5.5">{trio}</div>
+          </div>
+          <section className="min-w-0 flex-[6_1_26.25rem] border-x border-line bg-card px-3 pt-6 pb-6.5"><div className="mx-auto max-w-200 px-5">{day}</div></section>
+          <div className="flex min-w-0 flex-[1_1_18.75rem] flex-col gap-4.5 px-5 pt-6 pb-5.5">{map}{family}</div>
+        </div>
+      </main>
+    </div>
+  );
+}

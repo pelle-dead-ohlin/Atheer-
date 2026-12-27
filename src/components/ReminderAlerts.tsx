@@ -1,75 +1,53 @@
-import { useEffect, useRef, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { useId } from 'react';
+import { Check } from 'lucide-react';
+import { useReminderAlarm } from '../hooks/useReminderAlarm';
 import { ReminderView } from '../lib/care';
-import { chime, showNotification, speak } from '../lib/notify';
+import { useLanguage } from '../lib/language';
+import { clockTime } from '../lib/when';
+import { ReminderActions, ReminderTime, Row } from './Schedule';
+import { Button, KindPill, Said, useModal } from './ui';
 
-const SNOOZE_MS = 10 * 60_000;
-const REPEAT_MS = 5 * 60_000;
+// What the elderly person sees when a reminder is waiting: the same card on the home screen and over an open panel.
 
-interface ReminderAlertsProps {
-  reminders: ReminderView[];
-  now: Date;
-  onDone: (r: ReminderView) => Promise<void>;
-  onHelp: () => void;
+type Alarm = ReturnType<typeof useReminderAlarm>;
+
+/** The first one large, the others below it with a ring each. */
+export function NowCard({ waiting, alarm, me, actions, titleId }: { waiting: ReminderView[]; alarm: Alarm; me: string; actions: ReminderActions; titleId?: string }) {
+  const { w } = useLanguage();
+  const [r, ...rest] = waiting;
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <ReminderTime r={r} className="t-38 text-amber" />
+        <KindPill type={r.type} className="t-19" />
+      </div>
+      <h2 id={titleId} className="mt-2.5 serif-33"><Said>{r.title}</Said></h2>
+      {r.state === 'missed' && <p className="mt-1 t-20 font-semibold text-amber">{w.notMarked}</p>}
+      {r.state === 'due' && alarm.backAt && <p className="mt-1 t-20">{w.snoozed(clockTime(alarm.backAt))}</p>}
+      <div className="mt-4.5 flex flex-col gap-3">
+        <Button data-first icon={Check} size="huge" onClick={() => actions.complete(r)}>{w.done}</Button>
+        {alarm.ringing.length > 0 && <Button tone="quiet" size="large" onClick={alarm.snooze}>{w.snooze}</Button>}
+      </div>
+      {rest.length > 0 && (
+        <>
+          <p className="mt-5 mb-1 t-20 font-semibold text-amber">{w.moreWaiting(rest.length)}</p>
+          <ul className="-mb-3">{rest.map(one => <Row key={one.id} r={one} size="elder" me={me} actions={actions} className="border-amber-edge/60" />)}</ul>
+        </>
+      )}
+    </>
+  );
 }
 
-/** Interrupts the elderly person when a reminder is due, until it is done or snoozed. */
-export default function ReminderAlerts({ reminders, now, onDone, onHelp }: ReminderAlertsProps) {
-  const [snoozedUntil, setSnoozedUntil] = useState<Record<string, number>>({});
-  const [saving, setSaving] = useState(false);
-  const announcedAt = useRef<Record<string, number>>({});
+export const amberCard = 'rounded-[28px] border-[1.5px] border-amber-edge bg-amber-card px-4.5 pt-4.5 pb-5';
 
-  const due = reminders.filter(r => r.state === 'due' && (snoozedUntil[r.id] || 0) <= now.getTime());
-
-  useEffect(() => {
-    const dueIds = new Set(due.map(r => r.id));
-    for (const id of Object.keys(announcedAt.current)) {
-      if (!dueIds.has(id)) delete announcedAt.current[id];
-    }
-    const toAnnounce = due.filter(r => now.getTime() - (announcedAt.current[r.id] || 0) >= REPEAT_MS);
-    if (toAnnounce.length === 0) return;
-
-    chime();
-    for (const r of toAnnounce) {
-      announcedAt.current[r.id] = now.getTime();
-      if (r.voiceNotice !== false) speak(r.title);
-      showNotification(`Atheer: ${r.title}`, `Reminder for ${r.time}`, `reminder-${r.id}`);
-    }
-  }, [due.map(r => r.id).join(), now]);
-
-  const current = due[0];
-  if (!current) return null;
-
-  const done = async () => {
-    setSaving(true);
-    try {
-      await onDone(current);
-    } finally {
-      setSaving(false);
-    }
-  };
-
+/** Comes up over the chat, a form or whatever else is open. */
+export default function ReminderAlerts({ onHelp, onHide, ...card }: { waiting: ReminderView[]; alarm: Alarm; me: string; actions: ReminderActions; onHelp: () => void; onHide: () => void }) {
+  const { w } = useLanguage();
+  const id = useId();
   return (
-    <div role="alertdialog" aria-labelledby="reminder-title" className="fixed inset-0 z-[110] bg-editorial-ink/60 backdrop-blur-sm flex items-center justify-center p-6">
-      <div className="bg-white rounded-[40px] p-6 sm:p-10 max-h-full overflow-y-auto w-full max-w-md shadow-2xl text-center">
-        <Bell className="w-14 h-14 text-editorial-highlight mx-auto mb-6" />
-        <p className="text-xl text-gray-500 mb-2">{current.time}</p>
-        <h3 id="reminder-title" dir="auto" className="text-4xl font-serif italic mb-10 break-words">{current.title}</h3>
-        <button onClick={done} disabled={saving} className="w-full py-6 bg-editorial-accent text-white rounded-full font-bold text-xl mb-4 disabled:opacity-50">
-          Done / تم
-        </button>
-        <button
-          onClick={() => setSnoozedUntil(s => ({ ...s, [current.id]: Date.now() + SNOOZE_MS }))}
-          className="w-full py-5 rounded-full border-2 border-editorial-accent/30 font-bold text-lg"
-        >
-          Remind me in 10 minutes / ذكرني بعد ١٠ دقائق
-        </button>
-        {due.length > 1 && <p className="mt-6 text-sm text-gray-500">{due.length - 1} more waiting</p>}
-        {/* This covers the main help button, so it needs its own */}
-        <button onClick={onHelp} className="mt-10 w-full py-4 rounded-full border-2 border-red-600 text-red-700 font-bold">
-          I need help / أحتاج مساعدة
-        </button>
-      </div>
-    </div>
+    <dialog {...useModal(onHide)} role="alertdialog" aria-labelledby={id} className={`m-auto max-h-[calc(100dvh-24px)] w-[min(100%-24px,32.5rem)] max-w-none overflow-y-auto text-ink shadow-lifted backdrop:bg-[rgb(0_0_0/.5)] ${amberCard}`}>
+      <NowCard {...card} titleId={id} />
+      <Button tone="strong" size="large" className="mt-6 w-full" onClick={onHelp}>{w.assist}</Button>
+    </dialog>
   );
 }

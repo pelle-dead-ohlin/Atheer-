@@ -1,94 +1,51 @@
-import { useState, useEffect } from 'react';
-import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './FirebaseProvider';
-import { VoiceInteraction } from '../types';
-import { format } from 'date-fns';
-import { MessageSquare, Calendar, History } from 'lucide-react';
-import { motion } from 'motion/react';
+import { useEffect, useState } from 'react';
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { useLanguage } from '../lib/language';
+import { when } from '../lib/when';
+import { line } from '../lib/words';
+import { UserProfile, VoiceInteraction } from '../types';
+import { db } from './FirebaseProvider';
+import { Card, Heading, Said, TextButton } from './ui';
 
-interface VoiceHistoryProps {
-  familyId: string;
+const PAGE = 30;
+
+export function Talk({ question, answer }: { question: string; answer?: string }) {
+  return (
+    <>
+      <p className="t-18 snug font-semibold"><Said>{question}</Said></p>
+      {answer && <p className="mt-[5px]"><Said className="font-serif t-19 leading-[1.5] slanted lining-nums lang-ar:t-21 lang-ar:leading-[1.65]">{answer}</Said></p>}
+    </>
+  );
 }
 
-export default function VoiceHistory({ familyId }: VoiceHistoryProps) {
-  const [history, setHistory] = useState<VoiceInteraction[]>([]);
-  const [loading, setLoading] = useState(true);
+/** What the family asked Atheer before. `except` is the conversation that is already on screen. */
+export default function VoiceHistory({ familyId, me, members, now, except }: { familyId: string; me: string; members: UserProfile[]; now: Date; except?: string }) {
+  const { w, lang } = useLanguage();
+  const [size, setSize] = useState(PAGE);
+  const [talks, setTalks] = useState<VoiceInteraction[]>();
 
-  useEffect(() => {
-    if (!familyId) return;
+  useEffect(() => onSnapshot(
+    query(collection(db, 'families', familyId, 'voiceHistory'), orderBy('timestamp', 'desc'), limit(size + 1)),
+    snap => setTalks(snap.docs.map(d => ({ id: d.id, ...d.data() }) as VoiceInteraction)),
+    err => { console.error('Could not load the conversations:', err); setTalks(t => t || []); },
+  ), [familyId, size]);
 
-    const path = `families/${familyId}/voiceHistory`;
-    const q = query(
-      collection(db, path),
-      orderBy('timestamp', 'desc')
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setHistory(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as VoiceInteraction)));
-      setLoading(false);
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, path);
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, [familyId]);
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}>
-            <History className="w-6 h-6 text-editorial-accent opacity-50" />
-        </motion.div>
-      </div>
-    );
-  }
-
+  if (!talks) return null;
+  const shown = talks.slice(0, size).filter(t => t.id !== except);
+  const who = (uid: string) => (uid === me ? line(w, w.you) : members.find(m => m.uid === uid)?.displayName || w.someone);
   return (
-    <div className="space-y-6">
-      {history.length === 0 ? (
-        <div className="text-center py-12 px-6 bg-editorial-bg/30 rounded-[32px] border border-dashed border-editorial-accent/20">
-          <MessageSquare className="w-8 h-8 text-editorial-accent/30 mx-auto mb-4" />
-          <p className="text-sm font-serif italic text-gray-500">No voice history yet. Talk to Atheer to start a conversation.</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {history.map((item) => (
-            <motion.div 
-              key={item.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="p-6 bg-white border border-editorial-accent/5 rounded-[28px] shadow-sm hover:shadow-md transition-shadow"
-            >
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2 text-[10px] editorial-caps text-editorial-accent">
-                   <Calendar className="w-3 h-3" />
-                   {item.timestamp ? format(new Date(item.timestamp), 'MMM d, h:mm a') : 'Recent'}
-                </div>
-                <span className="text-[10px] bg-editorial-bg px-2 py-0.5 rounded-full text-editorial-accent border border-editorial-accent/5">
-                  {item.language === 'ar-SA' ? 'Arabic' : 'English'}
-                </span>
-              </div>
-              
-              <div className="space-y-4">
-                <div className="flex gap-3">
-                  <div className="w-6 h-6 rounded-full bg-editorial-accent/10 flex items-center justify-center flex-shrink-0">
-                    <span className="text-[10px] font-bold text-editorial-accent italic">U</span>
-                  </div>
-                  <p className="text-sm text-editorial-ink font-medium leading-relaxed italic">"{item.userText}"</p>
-                </div>
-                
-                <div className="flex gap-3">
-                  <div className="w-6 h-6 rounded-full bg-editorial-ink flex items-center justify-center flex-shrink-0">
-                    <span className="text-[10px] font-bold text-white italic">A</span>
-                  </div>
-                  <p className="text-sm text-gray-600 leading-relaxed font-serif">{item.aiResponse}</p>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      )}
-    </div>
+    <Card className="px-4.5 pt-4 pb-1.5">
+      <Heading title={w.earlier} />
+      {shown.length === 0 && <p className="pb-3 text-soft">{w.noTalks}</p>}
+      <ul>
+        {shown.map(t => (
+          <li key={t.id} className="border-t border-rule py-3.5 first:border-t-0">
+            <Talk question={t.userText} answer={t.aiResponse} />
+            {t.timestamp && <p className="mt-1 t-16 text-soft">{w.noteBy(who(t.userId), when(t.timestamp, now, lang))}</p>}
+          </li>
+        ))}
+      </ul>
+      {talks.length > size && <TextButton onClick={() => setSize(size + PAGE)}>{w.more}</TextButton>}
+    </Card>
   );
 }
