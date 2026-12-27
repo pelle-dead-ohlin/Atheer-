@@ -1,27 +1,109 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap');
 @import "tailwindcss";
 
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Playfair Display", ui-serif, Georgia, serif;
+/*
+ * Two looks. index.html puts data-look on <html> before the first paint; the switch in the header changes it.
+ * Colour is a small cue: amber for what is waiting, red for a call for help, green for live or all right.
+ */
+:root {
+  color-scheme: light;
+  --ground: #DFDFD5; --card: #EEEEE7; --well: #E5E5DC; --line: #CBCBBF; --rule: #D7D7CC; --edge: #727260;
+  --ink: #1A1A1A; --soft: #505045; --mark: #5A5A40;
+  --olive: #5A5A40; --on-olive: #F9F9F7;
+  --strong: #1A1A1A; --on-strong: #F9F9F7; --on-strong-soft: #CDCDC2;
+  --amber: #A04A08; --amber-card: #F5ECD6; --amber-edge: #D3BA78; --amber-dot: #BC6508; --on-amber: #F9F9F7;
+  --alert: #8F2318; --alert-card: #F6E0DA; --alert-edge: #D49A8E; --alert-solid: #A9301F; --on-alert: #FFF8F4;
+  --medicine: #9C261C; --medicine-tint: #EFDDD7;
+  --appointment: #22568B; --appointment-tint: #DBE3EB;
+  --checkin: #286138; --checkin-tint: #D9E4D7;
+  --live: #377549; --live-name: #1E3D2B; --on-live: #FAF8F1;
+  --resting: 0 1px 2px rgb(58 58 38 / .08); --lifted: 0 10px 22px -8px rgb(58 58 38 / .5);
+}
+:root[data-look="dark"] {
+  color-scheme: dark;
+  --ground: #181813; --card: #24241D; --well: #1D1D17; --line: #3A3A2F; --rule: #32322A; --edge: #8E8E7A;
+  --ink: #EDEDE4; --soft: #B6B6A6; --mark: #C6C49B;
+  --olive: #727252; --on-olive: #FAFAF4;
+  --strong: #EDEDE4; --on-strong: #1A1A1A; --on-strong-soft: #54544A;
+  --amber: #EDB564; --amber-card: #2E2718; --amber-edge: #7D6330; --amber-dot: #E09A3A; --on-amber: #1A1A1A;
+  --alert: #F6B4A8; --alert-card: #33201B; --alert-edge: #96493C; --alert-solid: #C24735; --on-alert: #FFF8F4;
+  --medicine: #F0907F; --medicine-tint: #422822;
+  --appointment: #86BAEC; --appointment-tint: #223445;
+  --checkin: #C6F0CC; --checkin-tint: #23382A;
+  --live: #4A8F60;
+  --resting: none; --lifted: 0 10px 22px -8px rgb(0 0 0 / .7);
+}
 
-  --color-editorial-bg: #F5F5F0;
-  --color-editorial-ink: #1A1A1A;
-  --color-editorial-accent: #5A5A40;
-  --color-editorial-highlight: #D97706;
-  --color-editorial-soft: #F9F9F7;
+/* Only these colours exist, and text sizes come from t-* and serif-* below: nothing smaller than 16 */
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-card: 26px;
+}
+@theme inline {
+  --font-sans: Inter, "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --font-serif: "Playfair Display", Amiri, Georgia, "Times New Roman", serif;
+
+  --color-ground: var(--ground); --color-card: var(--card); --color-well: var(--well);
+  --color-line: var(--line); --color-rule: var(--rule); --color-edge: var(--edge);
+  --color-ink: var(--ink); --color-soft: var(--soft); --color-mark: var(--mark);
+  --color-olive: var(--olive); --color-on-olive: var(--on-olive);
+  --color-strong: var(--strong); --color-on-strong: var(--on-strong); --color-on-strong-soft: var(--on-strong-soft);
+  --color-amber: var(--amber); --color-amber-card: var(--amber-card); --color-amber-edge: var(--amber-edge);
+  --color-amber-dot: var(--amber-dot); --color-on-amber: var(--on-amber);
+  --color-alert: var(--alert); --color-alert-card: var(--alert-card); --color-alert-edge: var(--alert-edge);
+  --color-alert-solid: var(--alert-solid); --color-on-alert: var(--on-alert);
+  --color-medicine: var(--medicine); --color-medicine-tint: var(--medicine-tint);
+  --color-appointment: var(--appointment); --color-appointment-tint: var(--appointment-tint);
+  --color-checkin: var(--checkin); --color-checkin-tint: var(--checkin-tint);
+  --color-live: var(--live); --color-live-name: var(--live-name); --color-on-live: var(--on-live);
+
+  --shadow-resting: var(--resting); --shadow-lifted: var(--lifted);
 }
 
 @layer base {
+  /* Arabic letters look smaller at the same size, above all in the title font, and reach further up and down */
+  :lang(en) { --title: 1; --title-weight: 500; --title-line: 1.2; --more: 0rem; --line-height: 1.45; --snug: 1.35; }
+  :lang(ar) { --title: 1.14; --title-weight: 700; --title-line: 1.42; --more: .0625rem; --line-height: 1.65; --snug: 1.55; }
+
+  /* What the Tab key reaches must not end up behind the bar at the bottom */
+  html { scrollbar-gutter: stable; scroll-padding-block: 1rem min(16rem, 45dvh); }
+  html:has(dialog[open]) { overflow: hidden; }
   body {
-    @apply bg-editorial-bg text-editorial-ink font-sans;
+    @apply bg-ground font-sans text-ink;
+    font-size: calc(1.0625rem + var(--more));
+    line-height: var(--line-height);
+    overflow-wrap: break-word;
+  }
+  button:not(:disabled), select, label:has(input[type="radio"]) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; }
   }
 }
 
-.editorial-serif {
-  @apply font-serif italic;
-}
+@custom-variant lang-ar (&:lang(ar));
+/* A phone held sideways */
+@custom-variant short (@media (max-height: 30em) and (min-width: 30em));
 
-.editorial-caps {
-  @apply text-[11px] uppercase tracking-[0.2em] font-semibold;
+/* t-18 and serif-26 are pixels at the browser's normal text size, and grow with it */
+@utility t-* {
+  font-size: calc(--value(integer) / 16 * 1rem + var(--more));
 }
+@utility serif-* {
+  font-family: var(--font-serif);
+  font-size: calc(--value(integer) / 16 * 1rem * var(--title));
+  font-weight: var(--title-weight);
+  line-height: var(--title-line);
+  font-variant-numeric: lining-nums;
+}
+@utility snug { line-height: var(--snug); }
+/* Arabic is never slanted */
+@utility slanted { &:lang(en) { font-style: italic; } }
+
+/* Breathing rings around the microphone while it listens */
+@keyframes ring { 50% { transform: scale(1.07); opacity: .55; } }
+@utility ringing { animation: ring 2.6s ease-in-out infinite; }
+
+/* Whatever opens over the screen comes in softly */
+dialog, dialog::backdrop { transition: opacity .18s ease-out, translate .18s ease-out; }
+@starting-style { dialog[open], dialog[open]::backdrop { opacity: 0; } dialog[open] { translate: 0 12px; } }
