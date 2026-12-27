@@ -1,6 +1,5 @@
 import express from "express";
 import path from "path";
-import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Modality } from "@google/genai";
 import dotenv from "dotenv";
 import firebaseConfig from "./firebase-applet-config.json";
@@ -9,7 +8,9 @@ import { limitPerUser, requireUser } from "./server/auth";
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+// The phone version sets these two; everywhere else the defaults apply
+const PORT = Number(process.env.ATHEER_PORT) || 3000;
+const HOST = process.env.ATHEER_HOST || "0.0.0.0";
 
 app.use(express.json());
 
@@ -78,7 +79,7 @@ app.post("/api/gemini/tts", async (req, res) => {
     const voiceName = 'Zephyr'; // Zephyr is versatile
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.1-flash-tts-preview",
+      model: "gemini-3.8-flash-tts",
       contents: [{ parts: [{ text }] }],
       config: {
         responseModalities: ['AUDIO'],
@@ -109,7 +110,9 @@ app.post("/api/gemini/tts", async (req, res) => {
 // Vite middleware for development
 async function setupServer() {
   if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
+    // Loaded only here, so the phone version runs without Vite installed
+    const { createServer } = await import("vite");
+    const vite = await createServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
@@ -122,7 +125,7 @@ async function setupServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  app.listen(PORT, HOST, () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 }
