@@ -3,8 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#DFDFD5" />
     <title>Atheer Family Care</title>
     <script>
+      // Look and language before anything is drawn: the choice saved on this device, or else the device's own setting.
+      // src/lib/look.ts and src/lib/language.tsx save them under the same names.
+      {
+        const saved = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+        const page = document.documentElement;
+        page.dataset.look = saved('atheer_look') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        page.lang = saved('atheer_language') || (/^ar/i.test(navigator.language) ? 'ar' : 'en');
+        page.dir = page.lang === 'ar' ? 'rtl' : 'ltr';
+        if (page.dataset.look === 'dark') document.querySelector('[name="theme-color"]').content = '#181813';
+      }
+
       // After an update, a saved copy of this page can ask for files that are gone. Get a fresh copy, once.
       addEventListener('error', async (event) => {
         if (!(event.target.src || event.target.href || '').includes('/assets/')) return;
@@ -13,14 +25,19 @@
           await fetch(location.href, { cache: 'reload' }).catch(() => {});
           location.reload();
         } else {
-          document.getElementById('root').textContent = 'Atheer could not load. Check your connection, then refresh this page.';
+          document.getElementById('root').textContent = document.documentElement.lang === 'ar'
+            ? 'تعذر فتح أثير. يرجى التحقق من الاتصال ثم تحديث الصفحة.'
+            : 'Atheer could not load. Check your connection, then refresh this page.';
         }
       }, true);
     </script>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- "print" until it has arrived: the page must not wait for another server to answer -->
+    <link rel="stylesheet" media="print" onload="this.media = 'all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Amiri:wght@700&family=Noto+Sans+Arabic:wght@400;500;600&display=swap" />
   </head>
   <body>
-    <div id="root">Loading Atheer...</div>
+    <div id="root"></div>
+    <script>document.getElementById('root').textContent = document.documentElement.lang === 'ar' ? 'جارٍ فتح أثير…' : 'Opening Atheer…';</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
