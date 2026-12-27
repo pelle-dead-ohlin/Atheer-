@@ -4,9 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Atheer Family Care</title>
+    <script>
+      // After an update, a saved copy of this page can ask for files that are gone. Get a fresh copy, once.
+      addEventListener('error', async (event) => {
+        if (!(event.target.src || event.target.href || '').includes('/assets/')) return;
+        if (Date.now() - (sessionStorage.getItem('refreshedAt') || 0) > 60000) {
+          sessionStorage.setItem('refreshedAt', Date.now());
+          await fetch(location.href, { cache: 'reload' }).catch(() => {});
+          location.reload();
+        } else {
+          document.getElementById('root').textContent = 'Atheer could not load. Check your connection, then refresh this page.';
+        }
+      }, true);
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">Loading Atheer...</div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

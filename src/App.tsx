@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, Component, ReactNode } from 'react';
 import { useFirebase, db, OperationType, handleFirestoreError } from './components/FirebaseProvider';
 import { UserRole, Reminder, HealthLog, EmergencyAlert, UserProfile, AlertType, Family } from './types';
 import { collection, query, where, orderBy, onSnapshot, doc, limit } from 'firebase/firestore';
-import SignIn from './components/SignIn';
+import SignIn, { accountName } from './components/SignIn';
 import VoiceAssistant from './components/VoiceAssistant';
 import MapCoordination, { ClosestResponder } from './components/MapCoordination';
 import FamilyChat from './components/FamilyChat';
@@ -235,7 +235,7 @@ export default function App() {
   };
 
   if (!profile) {
-    return <Onboarding account={user.email} onComplete={completeOnboarding} onSignOut={signOut} />;
+    return <Onboarding account={accountName(user.email)} onComplete={completeOnboarding} onSignOut={signOut} />;
   }
 
   const callForHelp = async (type: AlertType) => {
@@ -481,7 +481,7 @@ interface OnboardingResult {
 }
 
 function Onboarding({ account, onComplete, onSignOut }: {
-  account: string | null;
+  account?: string;
   onComplete: (r: OnboardingResult) => Promise<void>;
   onSignOut: () => void;
 }) {
