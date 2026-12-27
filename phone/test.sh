@@ -27,6 +27,7 @@ within() {
 }
 
 echo "== First install"
+pkg upgrade -y < <(yes "") > "$out" 2>&1 || fail "pkg upgrade stopped" # the README's first line, pressing Enter
 bash "$repo/phone/atheer.sh" <<< "$key" > "$out" 2>&1 || fail "the install stopped"
 says "Atheer is running on this phone"
 says "saved, ends in 1234"
