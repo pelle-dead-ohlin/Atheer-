@@ -1,0 +1,6 @@
+{
+  "name": "Atheer Family Care",
+  "description": "An AI-powered family caregiving assistant providing smart support, multilingual voice interaction (Arabic/Emirati), and real-time coordination for elderly care.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

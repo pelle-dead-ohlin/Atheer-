@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "family": {
+      "title": "Family Group",
+      "description": "A group of family members coordinating care for elderly relatives",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Family name" },
+        "code": { "type": "string", "description": "Unique join code" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "members": { "type": "array", "items": { "type": "string" }, "description": "User IDs of family members" }
+      },
+      "required": ["name", "code", "members"]
+    },
+    "profile": {
+      "title": "User Profile",
+      "description": "Profile for family members or elderly individuals",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["family_member", "elderly"] },
+        "familyId": { "type": "string" },
+        "lastLocation": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "updatedAt": { "type": "string", "format": "date-time" }
+          }
+        },
+        "preferences": {
+          "type": "object",
+          "properties": {
+            "language": { "type": "string", "description": "Preferred language, e.g., 'ar-AE'" }
+          }
+        }
+      },
+      "required": ["uid", "role", "familyId"]
+    },
+    "reminder": {
+      "title": "Reminders",
+      "description": "Medication or appointment reminders",
+      "type": "object",
+      "properties": {
+        "elderlyId": { "type": "string" },
+        "title": { "type": "string" },
+        "type": { "type": "string", "enum": ["medication", "appointment", "check-in"] },
+        "time": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "completed", "missed"] },
+        "voiceNotice": { "type": "boolean", "description": "Whether to use voice alert" }
+      },
+      "required": ["elderlyId", "title", "type", "time", "status"]
+    },
+    "healthLog": {
+      "title": "Health Log",
+      "description": "Wellness check-ins and symptom tracking",
+      "type": "object",
+      "properties": {
+        "elderlyId": { "type": "string" },
+        "type": { "type": "string", "enum": ["wellness", "symptom", "emergency"] },
+        "data": { "type": "object" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "summary": { "type": "string", "description": "AI-generated summary of the entry" }
+      },
+      "required": ["elderlyId", "type", "timestamp"]
+    },
+    "emergencyAlert": {
+      "title": "Emergency Alert",
+      "description": "Active emergency situation alerts",
+      "type": "object",
+      "properties": {
+        "elderlyId": { "type": "string" },
+        "familyId": { "type": "string" },
+        "type": { "type": "string", "enum": ["fall", "missed_medication", "unresponsive", "manual_sos"] },
+        "status": { "type": "string", "enum": ["active", "resolved"] },
+        "notifiedMemberId": { "type": "string", "description": "Closest member notified" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["elderlyId", "familyId", "type", "status", "timestamp"]
+    },
+    "message": {
+      "title": "Family Message",
+      "description": "Chat messages between family members",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "text", "timestamp"]
+    },
+    "voiceInteraction": {
+      "title": "Voice Interaction",
+      "description": "History of voice assistant conversations",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userText": { "type": "string" },
+        "aiResponse": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "language": { "type": "string", "description": "e.g. 'en-US' or 'ar-SA'" }
+      },
+      "required": ["userId", "userText", "aiResponse", "timestamp", "language"]
+    },
+    "userLocation": {
+      "title": "User Location",
+      "description": "Real-time location sharing for caregivers",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "lat", "lng", "isActive", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/families/{familyId}": { "schema": "family", "description": "Family group documents" },
+    "/profiles/{uid}": { "schema": "profile", "description": "User profiles" },
+    "/families/{familyId}/reminders/{reminderId}": { "schema": "reminder", "description": "Reminders for a family group" },
+    "/families/{familyId}/healthLogs/{logId}": { "schema": "healthLog", "description": "Health logs for the family" },
+    "/families/{familyId}/emergencyAlerts/{alertId}": { "schema": "emergencyAlert", "description": "Active alerts" },
+    "/families/{familyId}/messages/{messageId}": { "schema": "message", "description": "Family chat messages" },
+    "/families/{familyId}/voiceHistory/{interactionId}": { "schema": "voiceInteraction", "description": "Voice assistant history" },
+    "/families/{familyId}/locations/{userId}": { "schema": "userLocation", "description": "Real-time caregiver locations" }
+  }
+}
