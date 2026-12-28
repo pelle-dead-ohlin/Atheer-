@@ -1,9 +1,9 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { Check, Undo2 } from 'lucide-react';
+import { Check, Eye, Undo2 } from 'lucide-react';
 import { careClock } from '../lib/care';
 import { useLanguage } from '../lib/language';
-import { Deed } from '../lib/tools';
+import { Deed, Look } from '../lib/tools';
 import { dayName, when } from '../lib/when';
 import { line } from '../lib/words';
 import { UserProfile, VoiceInteraction } from '../types';
@@ -40,6 +40,18 @@ export function DeedRow({ deed, now, children }: { deed: Deed; now: Date; childr
   );
 }
 
+/** What the AI got to see for an answer, besides the question */
+export function LookedAt({ looked }: { looked?: Look[] }) {
+  const { w } = useLanguage();
+  if (!looked?.length) return null;
+  return (
+    <p className="mt-1.5 flex items-start gap-2 t-16 snug text-soft">
+      <Eye aria-hidden className="mt-[.15em] size-[1.1em] shrink-0" />
+      <span>{w.lookedAt(looked.map(what => w.look[what]).join(w.comma))}</span>
+    </p>
+  );
+}
+
 export function Talk({ question, answer }: { question: string; answer?: string }) {
   return (
     <>
@@ -73,6 +85,7 @@ export default function VoiceHistory({ familyId, me, members, now, except }: { f
           <li key={t.id} className="border-t border-rule py-3.5 first:border-t-0">
             <Talk question={t.userText} answer={t.aiResponse} />
             {t.did && <ul className="mt-1">{t.did.map((deed, i) => <DeedRow key={i} deed={deed} now={now} />)}</ul>}
+            <LookedAt looked={t.looked} />
             {t.timestamp && <p className="mt-1 t-16 text-soft">{w.noteBy(who(t.userId), when(t.timestamp, now, lang))}</p>}
           </li>
         ))}

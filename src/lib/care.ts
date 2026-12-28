@@ -124,6 +124,9 @@ export function isSelfLog(log: HealthLog): boolean {
   return !log.summary?.startsWith('Family Member manual log'); // logs from before authorId existed
 }
 
+/** What was said or written */
+export const words = (log: HealthLog) => String(log.data?.transcript || log.summary || '');
+
 // ---- Location ------------------------------------------------------------------
 
 export interface Point {

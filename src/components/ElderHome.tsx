@@ -2,14 +2,13 @@ import { ReactNode, useState } from 'react';
 import { Bell, Heart, MapPin, Mic, Pencil } from 'lucide-react';
 import { useDeviceAlerts } from '../hooks/useDeviceAlerts';
 import { useReminderAlarm } from '../hooks/useReminderAlarm';
-import { isSelfLog, ReminderView, todayProgress } from '../lib/care';
+import { isSelfLog, ReminderView, todayProgress, words } from '../lib/care';
 import { useLanguage } from '../lib/language';
 import { clockTime, isToday, when } from '../lib/when';
 import { WORDS } from '../lib/words';
 import { Coming, MyAlert } from './EmergencyPanel';
 import { BottomBar, Header, Trio, useWide } from './Frame';
 import { HomeProps } from './Home';
-import { words } from './Notes';
 import { amberCard, NowCard } from './ReminderAlerts';
 import { isComing, Row } from './Schedule';
 import { AddButton, box, Button, Card, Heading, Said, Switch, TextButton } from './ui';
@@ -46,7 +45,7 @@ function Today({ home, waiting }: { home: HomeProps; waiting: ReminderView[] }) 
 
 function Feeling({ home }: { home: HomeProps }) {
   const { w, lang } = useLanguage();
-  const last = home.logs.find(isSelfLog), quiet = { tone: 'quiet', size: 'large', className: 'min-w-min flex-1 px-2.5!' } as const;
+  const last = home.logs.find(log => isSelfLog(log) && (log.data?.transcript || !log.data?.line)), quiet = { tone: 'quiet', size: 'large', className: 'min-w-min flex-1 px-2.5!' } as const;
   return (
     <Card className="px-4.5 pt-5 pb-2.5">
       <div aria-hidden className="mx-auto mb-2.5 grid size-37 place-items-center rounded-full border border-line">

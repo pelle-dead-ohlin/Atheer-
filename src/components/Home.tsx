@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
+import { useCheckIn } from '../hooks/useCheckIn';
 import { useDeviceAlerts, useNow } from '../hooks/useDeviceAlerts';
 import { useFamily } from '../hooks/useFamily';
 import { useHelpCall } from '../hooks/useHelpCall';
@@ -7,10 +8,11 @@ import { usePhone } from '../hooks/usePhone';
 import { useReminderAlarm } from '../hooks/useReminderAlarm';
 import { useVoice } from '../hooks/useVoice';
 import {
-  addHealthLog, addReminder, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteHealthLog, deleteReminder, EMERGENCY_CALLS, sendMessage, undoReminder,
+  addHealthLog, addReminder, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteHealthLog, deleteReminder, EMERGENCY_CALLS, moveReminder, sendMessage, undoReminder,
 } from '../lib/actions';
 import { careClock, deviceTimeZone, needsSomeone, Person, ReminderView, viewReminders, whereEveryoneIs } from '../lib/care';
 import { useLanguage } from '../lib/language';
+import { family as familyNames, notes, schedule } from '../lib/looks';
 import { chime, clearNotifications, showNotification, speak } from '../lib/notify';
 import { disconnectPhone, needsHomeScreen } from '../lib/push';
 import { EmergencyAlert, HealthLog, UserProfile, UserRole } from '../types';
@@ -23,14 +25,14 @@ import FamilyPanel from './FamilyPanel';
 import { useFirebase } from './FirebaseProvider';
 import { Loading } from './Frame';
 import { MapPanel } from './MapCoordination';
-import { NoteForm, NotesPanel, words } from './Notes';
+import { NoteForm, NotesPanel } from './Notes';
 import ReminderAlerts from './ReminderAlerts';
 import ReminderForm from './ReminderForm';
 import { ReminderActions } from './Schedule';
 import { Initial } from './ui';
 import VoiceAssistant from './VoiceAssistant';
 
-type PanelName = 'chat' | 'talk' | 'write' | 'family' | 'map' | 'notes' | 'note' | 'add';
+type PanelName = 'chat' | 'talk' | 'write' | 'checkIn' | 'family' | 'map' | 'notes' | 'note' | 'add';
 
 /** What both home screens are drawn from */
 export interface HomeProps {
@@ -54,6 +56,7 @@ export interface HomeProps {
 }
 
 const DOUBLE_TAP_MS = 600;
+const IN_USE_MS = 2 * 60_000; // someone who opened a panel this short ago is probably busy with it
 
 /** Everything for someone who is signed in and in a family: their data, their home screen, and what opens over it. */
 export default function Home({ profile, deviceAlerts }: { profile: UserProfile; deviceAlerts: ReturnType<typeof useDeviceAlerts> }) {
@@ -90,6 +93,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
     complete: r => {
       if (sameTap()) return;
       lastDone.current = Date.now();
+      if (r.asks && isElderly) return checkIn.ask();
       save(() => completeReminder(profile, r.id, r.day), w.fail.done);
     },
     undo: r => { if (!sameTap()) save(() => undoReminder(profile.familyId, r.id), w.fail.undo); },
@@ -98,8 +102,9 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
     },
   };
 
-  const alarm = useReminderAlarm(isElderly ? reminders : [], now);
-  const waiting = [...alarm.ringing, ...needsSomeone(reminders).filter(r => !alarm.ringing.includes(r))];
+  const things = reminders.filter(r => !r.asks); // a check-in doesn't ring: Atheer asks
+  const alarm = useReminderAlarm(isElderly ? things : [], now);
+  const waiting = [...alarm.ringing, ...needsSomeone(things).filter(r => !alarm.ringing.includes(r))];
   useEffect(() => { if (alarm.rangAt) window.scrollTo({ top: 0 }); }, [alarm.rangAt]);
   const [hiddenAt, setHiddenAt] = useState(0);
 
@@ -152,23 +157,18 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   // ---- Talking to Atheer ----------------------------------------------------------------------------
   const { familyId } = profile;
   const addNote = async (elderlyId: string, text: string, summary?: string) => {
-    const log = await addHealthLog(profile, elderlyId, text, summary);
-    return () => deleteHealthLog(familyId, log.id);
+    const { id } = await addHealthLog(profile, elderlyId, text, summary);
+    return { id, undo: () => deleteHealthLog(familyId, id) };
   };
   const addFamilyNote = (text: string) => addNote(caredFor!.uid, text, `Family Member manual log: ${text}`);
   const voice = useVoice({
     profile,
-    context: {
-      user: { name: profile.displayName, role: profile.role },
-      caredFor: caredFor?.displayName,
-      familyMembers: members.map(m => ({ name: m.displayName, role: m.role })),
-      today: clock,
-      reminders: reminders.slice(0, 40).map(({ id, title, type, time, date, state }) => ({ id, title, type, time, date, state })),
-      recentLogs: logs.slice(0, 15).map(l => ({ when: l.timestamp, text: words(l).slice(0, 300) })),
-    },
+    context: { user: { name: profile.displayName, role: profile.role }, caredFor: caredFor?.displayName, today: clock },
+    checkIn: () => checkIn.answer,
     hands: {
       clock,
       reminders,
+      look: { schedule: () => schedule(reminders), notes: () => notes(logs, zone), family: () => familyNames(members) },
       addReminder: caredFor && (async r => {
         const added = await addReminder(familyId, caredFor.uid, r);
         return () => deleteReminder(familyId, added.id);
@@ -178,12 +178,30 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
         return () => undoReminder(familyId, r.id);
       },
       sendMessage: members.length > 1 ? text => sendMessage(profile, members, text, 'atheer') : undefined,
-      addNote: !isElderly && caredFor ? addFamilyNote : undefined,
+      addNote: !isElderly && caredFor ? async text => (await addFamilyNote(text)).undo : undefined,
     },
     keepWords: isElderly ? text => addNote(profile.uid, text) : undefined,
     onEmergency: said => help.send('voice_emergency', said),
   });
   const talk = () => { open('talk'); voice.start(); }; // started inside the tap, or browsers don't allow the sound
+  const hangUp = () => { voice.close(); close(); };
+
+  // ---- The daily check-in ----------------------------------------------------------------------------
+  const inUse = !!panel && panel.name !== 'checkIn' && now.getTime() - panel.openedAt < IN_USE_MS;
+  const checkIn = useCheckIn({
+    profile, members, now,
+    reminder: isElderly && loaded ? reminders.find(r => r.asks) : undefined,
+    busy: voice.state !== 'ready' || inUse || now.getTime() - alarm.rangAt < 10_000, // or it would talk while a reminder is read out
+    onAsk: usual => { open('checkIn'); voice.ask(usual); },
+    onOver: () => { if (panel?.name === 'checkIn') hangUp(); },
+  });
+  /** On the family's screens: at what time Atheer asks, or null for not at all */
+  const setCheckIn = async (time: string | null) => {
+    const now = reminders.find(r => r.asks), title = time ? w.checkIn.title(Number(time.slice(0, 2))) : '';
+    if (time && now) await moveReminder(familyId, now, time, title);
+    else if (time) await addReminder(familyId, caredFor!.uid, { title, time, type: 'check-in', repeat: 'daily', asks: true });
+    else if (now) await deleteReminder(familyId, now.id);
+  };
 
   const leave = async () => {
     // Without a connection these can't be switched off, but signing out has to work
@@ -211,14 +229,18 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
         ? <ElderHome home={home} waiting={waiting} alarm={alarm} deviceAlerts={deviceAlerts} onHelp={help.ask} />
         : (
           <FamilyHome
-            home={home} elders={elders} onCareFor={setChosen} turnOnAlerts={deviceAlerts.enabled ? undefined : turnOnAlerts}
+            home={home} elders={elders} onCareFor={setChosen} onCheckIn={setCheckIn} turnOnAlerts={deviceAlerts.enabled ? undefined : turnOnAlerts}
             zoneNote={caredFor && zone && clock.time !== careClock(now).time ? w.localTime(caredFor.displayName, clock.time) : undefined}
           />
         )}
 
       {panel?.name === 'chat' && <FamilyChat {...shared} profile={profile} members={members} />}
-      {(panel?.name === 'talk' || panel?.name === 'write') && (
-        <VoiceAssistant {...shared} voice={voice} asks={panel.name === 'write' ? w.feel : undefined} profile={profile} members={members} onClose={() => { voice.close(); close(); }} />
+      {(panel?.name === 'talk' || panel?.name === 'write' || panel?.name === 'checkIn') && (
+        <VoiceAssistant
+          {...shared} key={panel.openedAt} voice={voice} asks={panel.name === 'write' ? w.feel : undefined} profile={profile} members={members}
+          checkIn={checkIn.answering ? { told: checkIn.alarmed, onFine: checkIn.fine, onHelp: () => { checkIn.touched(); help.ask(); }, touched: checkIn.touched } : undefined}
+          onClose={() => { if (checkIn.answering) checkIn.later(); hangUp(); }}
+        />
       )}
       {panel?.name === 'map' && <MapPanel {...shared} people={people} caredFor={caredFor?.uid} location={location} />}
       {panel?.name === 'notes' && <NotesPanel {...shared} logs={logs} members={members} me={profile.uid} />}

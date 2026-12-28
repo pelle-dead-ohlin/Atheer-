@@ -1,4 +1,5 @@
-import type { Deed } from './lib/tools';
+import type { Line } from './lib/checkin';
+import type { Deed, Look } from './lib/tools';
 
 export enum UserRole {
   FAMILY_MEMBER = 'family_member',
@@ -44,6 +45,7 @@ export interface Reminder {
   type: 'medication' | 'appointment' | 'check-in';
   time: string; // HH:mm
   status: 'pending' | 'completed' | 'missed'; // legacy: lastCompletedDate decides what is done
+  asks?: boolean; // Atheer asks how they are at this time, instead of reminding them of something
   repeat?: 'daily' | 'once'; // missing means daily
   date?: string; // yyyy-MM-dd, for one-off reminders
   lastCompletedDate?: string; // yyyy-MM-dd
@@ -58,7 +60,10 @@ export interface HealthLog {
   elderlyId: string;
   authorId?: string;
   type: 'wellness' | 'symptom' | 'emergency';
-  data: any;
+  data: {
+    transcript?: string;
+    line?: Line; // the answer to the daily check-in, in one line for the family
+  };
   timestamp: string;
   summary?: string;
 }
@@ -110,4 +115,5 @@ export interface VoiceInteraction {
   timestamp: string;
   language: string;
   did?: Deed[]; // what Atheer did about it
+  looked?: Look[]; // what it looked at first
 }

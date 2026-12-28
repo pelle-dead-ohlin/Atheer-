@@ -1,21 +1,36 @@
 import { FormEvent, KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import { Mic, Send } from 'lucide-react';
+import { Mic, Send, Smile } from 'lucide-react';
 import { useVoice } from '../hooks/useVoice';
 import { useLanguage } from '../lib/language';
 import { WORDS } from '../lib/words';
 import { UserProfile } from '../types';
 import { useAsk } from './Ask';
 import { column, hasMouse, Panel } from './Frame';
-import { Card, field, RoundButton, TextButton } from './ui';
-import VoiceHistory, { DeedRow, Talk } from './VoiceHistory';
+import { Button, Card, field, RoundButton, Said, TextButton } from './ui';
+import VoiceHistory, { DeedRow, LookedAt, Talk } from './VoiceHistory';
 
 const LANGUAGES = [['ar', 'العربية'], ['en', 'English']] as const;
 
+/** What a check-in shows until there is an answer: the question, and the quickest way to answer it */
+function CheckIn({ asked, told, onFine, onHelp }: { asked: string; told: boolean; onFine: () => void; onHelp: () => void }) {
+  const { w } = useLanguage();
+  return (
+    <div className="flex flex-col gap-5">
+      <p aria-live="assertive" className="min-h-[2.4em] serif-33 text-balance">{asked && <Said>{asked}</Said>}</p>
+      {told && <p className="t-19 snug font-semibold text-alert">{w.checkIn.told}</p>}
+      <Button icon={Smile} size="huge" onClick={onFine}>{w.checkIn.fine}</Button>
+      <Button tone="strong" size="large" onClick={onHelp}>{w.assist}</Button>
+    </div>
+  );
+}
+
 /** Talking or writing to Atheer. The conversation itself is in useVoice, so that listening can start with the tap that opens this. */
-export default function VoiceAssistant({ voice, asks, profile, members, now, urgent, onClose }: {
+export default function VoiceAssistant({ voice, asks, checkIn, profile, members, now, urgent, onClose }: {
   voice: ReturnType<typeof useVoice>;
   /** What Atheer asks first. Then this opens with a field to answer in, instead of the microphone. */
   asks?: string;
+  /** While the daily check-in waits for an answer. `touched` says that somebody is there. */
+  checkIn?: { told: boolean; onFine: () => void; onHelp: () => void; touched: () => void };
   profile: UserProfile;
   members: UserProfile[];
   now: Date;
@@ -25,7 +40,7 @@ export default function VoiceAssistant({ voice, asks, profile, members, now, urg
   const { w, voiceLang, setVoiceLang } = useLanguage();
   const { save } = useAsk();
   const id = useId();
-  const { state, problem, heard, answer, deeds, start, stop, write, undo } = voice;
+  const { state, problem, asked, heard, answer, deeds, looked, start, stop, write, undo } = voice;
   const [writing, setWriting] = useState(!!asks);
   const [text, setText] = useState('');
   const [undoing, setUndoing] = useState('');
@@ -81,8 +96,14 @@ export default function VoiceAssistant({ voice, asks, profile, members, now, urg
       </div>
     </div>
   );
+  const wrapped = <div onClickCapture={checkIn?.touched}>{foot}</div>;
+  if (checkIn && !heard) return (
+    <Panel title={w.checkIn.title(now.getHours())} foot={wrapped} onClose={onClose}>
+      <div className={`${column} pt-6 pb-7`}><CheckIn asked={asked} {...checkIn} /></div>
+    </Panel>
+  );
   return (
-    <Panel title={w.talkTo} urgent={urgent} foot={foot} onClose={onClose}>
+    <Panel title={w.talkTo} urgent={urgent} foot={wrapped} onClose={onClose}>
       <div className={`${column} flex flex-col gap-4.5 pt-5 pb-7`}>
         <fieldset className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2.5">
           <legend className="float-start t-18 font-semibold">{w.speakIn}</legend>
@@ -107,6 +128,7 @@ export default function VoiceAssistant({ voice, asks, profile, members, now, urg
                   ))}
                 </ul>
               )}
+              <LookedAt looked={looked} />
             </Card>
           )}
         </div>

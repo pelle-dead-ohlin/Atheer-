@@ -3,6 +3,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../components/FirebaseProvider';
 import { AlertType, Family, Reminder, UserProfile, UserRole } from '../types';
+import type { Line } from './checkin';
 import { ring } from './push';
 
 /** Off: asking for help alerts the family and phones nobody. Set to true to bring the call button back. */
@@ -79,9 +80,12 @@ export const updateFamily = (familyId: string, changes: Partial<Pick<Family, 'em
 
 // ---- Emergency alerts ------------------------------------------------------------
 
-/** `said` are the words that raised it, if any. `saved` resolves once the alert has arrived. */
-export function createAlert(profile: UserProfile, type: AlertType, elderlyId: string, said: string): { id: string; saved: Promise<void> } {
-  const ref = doc(collection(db, 'families', profile.familyId, 'emergencyAlerts'));
+/**
+ * `said` are the words that raised it, if any. `saved` resolves once the alert has arrived.
+ * With an `id` of its own, it stays one alert, however many devices raise it.
+ */
+export function createAlert(profile: UserProfile, type: AlertType, elderlyId: string, said = '', id?: string): { id: string; saved: Promise<void> } {
+  const alerts = collection(db, 'families', profile.familyId, 'emergencyAlerts'), ref = id ? doc(alerts, id) : doc(alerts);
   const saved = setDoc(ref, {
     elderlyId,
     familyId: profile.familyId,
@@ -123,7 +127,7 @@ export const resolveAlert = (profile: UserProfile, alertId: string) =>
 
 // ---- Reminders ---------------------------------------------------------------------
 
-export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type'> & { repeat: 'daily' | 'once'; date?: string };
+export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type' | 'asks'> & { repeat: 'daily' | 'once'; date?: string };
 
 export const addReminder = (familyId: string, elderlyId: string, r: NewReminder) =>
   addDoc(collection(db, 'families', familyId, 'reminders'), {
@@ -133,6 +137,7 @@ export const addReminder = (familyId: string, elderlyId: string, r: NewReminder)
     type: r.type,
     repeat: r.repeat,
     ...(r.repeat === 'once' ? { date: r.date } : {}),
+    ...(r.asks ? { asks: true } : {}),
     status: 'pending',
     voiceNotice: true,
     timestamp: new Date().toISOString(),
@@ -153,6 +158,10 @@ export const undoReminder = (familyId: string, reminderId: string) =>
     completedByName: deleteField(),
   });
 
+/** From now on at another time. If that has gone by today, it starts tomorrow. */
+export const moveReminder = (familyId: string, r: Reminder, time: string, title = r.title) =>
+  updateDoc(doc(db, 'families', familyId, 'reminders', r.id), { time, title, timestamp: new Date().toISOString() });
+
 export const deleteReminder = (familyId: string, reminderId: string) =>
   deleteDoc(doc(db, 'families', familyId, 'reminders', reminderId));
 
@@ -167,6 +176,10 @@ export const addHealthLog = (profile: UserProfile, elderlyId: string, transcript
     ...(summary ? { summary } : {}),
     timestamp: new Date().toISOString(),
   });
+
+/** Adds to the answer to a check-in what the family gets to read about it */
+export const addLine = (familyId: string, logId: string, line: Line) =>
+  updateDoc(doc(db, 'families', familyId, 'healthLogs', logId), { 'data.line': line, summary: line.en });
 
 export const deleteHealthLog = (familyId: string, logId: string) =>
   deleteDoc(doc(db, 'families', familyId, 'healthLogs', logId));

@@ -1,9 +1,11 @@
-import { Bell } from 'lucide-react';
+import { Bell, Smile } from 'lucide-react';
 import { resolveAlert, setGoing } from '../lib/actions';
 import { needsSomeone, todayProgress } from '../lib/care';
 import { useLanguage } from '../lib/language';
+import { clockTime, isToday } from '../lib/when';
 import { EmergencyAlert, UserProfile } from '../types';
 import { useAsk } from './Ask';
+import CheckInRow from './CheckInRow';
 import { AlertCard, Coming, helpTitle } from './EmergencyPanel';
 import { FamilyRow } from './FamilyPanel';
 import { BottomBar, column, Header, Trio, useWide } from './Frame';
@@ -11,7 +13,7 @@ import { HomeProps } from './Home';
 import { MapCard, useNearest } from './MapCoordination';
 import { NoteList } from './Notes';
 import Schedule from './Schedule';
-import { AddButton, box, Button, Card, field, Heading, Status, TextButton } from './ui';
+import { AddButton, box, Button, Card, field, Heading, Said, Status, TextButton } from './ui';
 
 function CallForHelp({ alert, small, home }: { alert: EmergencyAlert; small: boolean; home: HomeProps }) {
   const { w } = useLanguage();
@@ -31,17 +33,20 @@ function CallForHelp({ alert, small, home }: { alert: EmergencyAlert; small: boo
 }
 
 /** A family member's screen: what needs someone, the day, the map and the notes. */
-export default function FamilyHome({ home, elders, onCareFor, zoneNote, turnOnAlerts }: {
+export default function FamilyHome({ home, elders, onCareFor, zoneNote, onCheckIn, turnOnAlerts }: {
   home: HomeProps;
   elders: UserProfile[];
   onCareFor: (uid: string) => void;
   zoneNote?: string;
+  /** At what time Atheer asks how they are, or null for not at all */
+  onCheckIn: (time: string | null) => Promise<unknown>;
   /** Left out once they are on, on this device */
   turnOnAlerts?: () => void;
 }) {
-  const { w } = useLanguage();
+  const { w, lang } = useLanguage();
   const wide = useWide();
   const { profile, caredFor, people, members, reminders, logs, alerts, now, open } = home;
+  const today = logs.find(l => l.data?.line && isToday(l.timestamp, now)); // how they are, from the check-in
 
   const { missed, due } = todayProgress(reminders), next = reminders.find(r => r.state === 'upcoming' && r.time);
   const calm = alerts.length === 0 && needsSomeone(reminders).length === 0;
@@ -52,6 +57,12 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote, turnOnAl
         <Status colour={alerts.length ? 'alert' : calm ? 'live' : 'amber'} className="mt-1.5">
           {alerts.length ? w.openAlerts(alerts.length) : due ? w.due(due) : missed ? w.missed(missed) : w.clear}
         </Status>
+      )}
+      {today?.data.line && (
+        <p className="mt-2 flex items-start gap-2 t-18 snug font-medium">
+          <Smile aria-hidden className="mt-[.12em] size-[1.2em] shrink-0 text-checkin" strokeWidth={2.1} />
+          <span><Said>{today.data.line[lang]}</Said> <span className="t-16 font-normal text-soft">{clockTime(new Date(today.timestamp))}</span></span>
+        </p>
       )}
       {calm && next && <p className="mt-1.5 text-soft">{w.nextIs(next.title, next.time)}</p>}
       {elders.length > 1 && (
@@ -76,7 +87,12 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote, turnOnAl
       </span>
     </button>
   );
-  const day = caredFor ? <Schedule key={caredFor.uid} reminders={reminders} name={caredFor.displayName} me={profile.displayName} wide={wide} note={zoneNote} actions={home.actions} /> : (
+  const day = caredFor ? (
+    <>
+      <Schedule key={caredFor.uid} reminders={reminders} name={caredFor.displayName} me={profile.displayName} wide={wide} note={zoneNote} actions={home.actions} />
+      <CheckInRow name={caredFor.displayName} checkIn={reminders.find(r => r.asks)} onSet={onCheckIn} onOff={() => onCheckIn(null)} />
+    </>
+  ) : (
     <div className={wide ? '' : 'pb-2'}>
       <h2 className="serif-24">{w.nobodyYet}</h2>
       <p className="mt-1.5 mb-4">{w.nobodyYetText}</p>

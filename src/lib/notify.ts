@@ -32,12 +32,17 @@ export function chime(urgent = false) {
   });
 }
 
-export function speak(text: string) {
+/** With the device's own voice. Resolves when it has finished, or should have: browsers don't always say so. */
+export async function speak(text: string) {
   if (!('speechSynthesis' in window)) return;
   const utterance = new SpeechSynthesisUtterance(text.replace(/[\u2066-\u2069]/g, '')); // without the marks around names
   utterance.lang = /[\u0600-\u06FF]/.test(text) ? 'ar-SA' : 'en-US';
   utterance.rate = 0.9;
-  window.speechSynthesis.speak(utterance);
+  await new Promise(done => {
+    utterance.onend = utterance.onerror = done;
+    setTimeout(done, 2000 + 100 * text.length);
+    window.speechSynthesis.speak(utterance);
+  });
 }
 
 export async function askForNotifications() {

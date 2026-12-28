@@ -1,6 +1,7 @@
 import type { NewReminder } from './actions';
 import type { Call, Outcome } from './agent';
 import { addDays, canMarkDone, CareClock, ReminderView } from './care';
+import type { Line } from './checkin';
 
 // What Atheer can do, and what it may not. The model only knows these by name (server/agent.ts describes them to it).
 // What it asks for is checked here first, because it can get a time or a name wrong. Answers are for the model, in English.
@@ -22,11 +23,18 @@ export interface Done {
   undo?: Undo;
 }
 
+/** What Atheer looks at, one at a time, when it needs it for an answer. It starts with nothing but a name, the day and the time. */
+export type Look = 'schedule' | 'notes' | 'family';
+
 /** What Atheer can reach. Every save resolves once it has arrived. What this person can't do is left out. */
 export interface Hands {
   /** Where the person being cared for lives */
   clock: CareClock;
   reminders: ReminderView[];
+  look: Partial<Record<Look, () => object>>;
+  looked: (what: Look) => void;
+  /** Only while Atheer is asking how they are */
+  tellFamily?: (line: Line) => void;
   addReminder?: (r: NewReminder) => Promise<Undo>;
   markDone: (r: ReminderView) => Promise<Undo>;
   sendMessage?: (text: string) => Promise<unknown>;
@@ -59,6 +67,13 @@ export async function act({ name, args }: Call, hands: Hands, done: Done[]): Pro
     return undo ? { ok: true, action_id: id } : { ok: true };
   };
 
+  if (name.startsWith('read_')) {
+    const what = name.slice('read_'.length) as Look;
+    if (!Object.hasOwn(hands.look, what)) return no('There is nothing to look at.');
+    hands.looked(what);
+    return { ok: true, ...hands.look[what]!() };
+  }
+
   switch (name) {
     case 'add_reminder': {
       if (!hands.addReminder) return no('Nobody is being cared for in this family yet, so there is no schedule.');
@@ -75,8 +90,11 @@ export async function act({ name, args }: Call, hands: Hands, done: Done[]): Pro
       const same = hands.reminders.some(r => r.title.trim().toLowerCase() === title.toLowerCase() && r.time === time
         && (r.repeat !== 'once' || (repeat === 'once' && r.date === day)));
       if (same) return no('This is already in the schedule.');
+      const asks = type === 'check-in' && repeat === 'daily' && args.atheer_asks === true;
+      const already = asks && hands.reminders.find(r => r.asks);
+      if (already) return no(`Atheer already asks every day at ${already.time}. A family member can change that time under the schedule.`);
 
-      const undo = await inTime(hands.addReminder({ title, time, type, repeat, ...(repeat === 'once' ? { date: day } : {}) }));
+      const undo = await inTime(hands.addReminder({ title, time, type, repeat, ...(repeat === 'once' ? { date: day } : {}), ...(asks ? { asks } : {}) }));
       if (undo === SLOW) return slow();
       const first_day = day === clock.date ? 'today' : day === addDays(clock.date, 1) ? 'tomorrow' : day;
       return { ...did({ kind: 'reminder', title, time, repeat, day }, undo), first_day };
@@ -110,6 +128,14 @@ export async function act({ name, args }: Call, hands: Hands, done: Done[]): Pro
       if (!hands.keepNote) break;
       hands.keepNote();
       return { ok: true };
+
+    case 'tell_family': {
+      const en = words(args.english, 300), ar = words(args.arabic, 300);
+      if (!hands.tellFamily) break;
+      if (!en || !ar) return no('Give the line in both languages.');
+      hands.tellFamily({ en, ar });
+      return { ok: true };
+    }
 
     case 'alert_family':
       hands.alertFamily();

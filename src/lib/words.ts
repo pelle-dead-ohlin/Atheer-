@@ -17,12 +17,13 @@ function arabicCount(n: number, one: string, two: string, few: string, many: str
 }
 
 const en = {
+  lang: 'en' as Lang,
   dir: 'ltr' as 'ltr' | 'rtl',
   other: 'العربية', // the other language, in its own name
   otherLang: 'ar' as Lang,
 
   title: 'Atheer Family Care', app: 'Atheer', care: 'Family Care', loading: 'Opening Atheer…', noConnection: 'No connection. Atheer will open as soon as it’s back.',
-  close: 'Close', cancel: 'Cancel', back: 'Back', on: 'On', off: 'Off', show: 'Show', hide: 'Hide', saving: 'Saving…',
+  close: 'Close', cancel: 'Cancel', back: 'Back', on: 'On', off: 'Off', show: 'Show', hide: 'Hide', save: 'Save', saving: 'Saving…',
   ok: 'OK', yes: 'Yes', comma: ', ', you: 'you',
   dark: 'Dark colours', buttons: 'Language, voice and chat', chat: 'Chat', talkTo: 'Talk to Atheer',
 
@@ -91,7 +92,7 @@ const en = {
     manual_sos: (name: string) => `${own(name)} asked for help`,
     emergency_services: (name: string) => `${own(name)} needs the emergency services`,
     voice_emergency: (name: string) => `Atheer heard a possible emergency: ${own(name)}`,
-    unresponsive: (name: string) => `Atheer heard a possible emergency: ${own(name)}`, // how older versions saved voice alerts
+    unresponsive: (name: string) => `${own(name)} did not answer the check-in`,
     fall: (name: string) => `Possible fall: ${own(name)}`,
     missed_medication: (name: string) => `Missed medicine: ${own(name)}`,
   },
@@ -167,6 +168,23 @@ const en = {
   },
   everyDay: (time: string) => `every day at ${time}`, onDay: (day: string, time: string) => `${day} at ${time}`,
   throughAtheer: 'through Atheer',
+  // What it looked at for an answer
+  lookedAt: (what: string) => `Looked at ${what}`,
+  look: { schedule: 'the schedule', notes: 'the latest notes', family: 'who is in the family' },
+
+  // ---- The daily check-in, which Atheer starts itself
+  checkIn: {
+    title: (hour: number): string => (hour < 12 ? 'Morning check-in' : 'Daily check-in'),
+    offer: (name: string) => `Atheer can ask ${own(name)} every day how things are, and tell you.`,
+    every: (time: string) => `Every day at ${time}`,
+    setUp: 'Set a time', at: 'What time should Atheer ask?', turnOff: 'Turn it off',
+    how: (name: string) => `Atheer asks out loud and listens, on ${own(name)}’s own device. You get the answer in one line. If nobody answers, it asks once more after 15 minutes, and 15 minutes later it alerts the family. Atheer has to be open on that device, with reminders turned on.`,
+    ask: (name: string, hour: number): string => `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}, ${name}. How are you today?`,
+    fine: 'I’m fine', isFine: (name: string) => `${own(name)} is fine.`, thanks: 'That is good to hear. I will tell your family.',
+    quiet: (name: string) => `${own(name)} is there, but didn’t want to answer.`,
+    from: (name: string) => `Check-in with ${own(name)}`,
+    told: 'Your family has been told that you have not answered yet.',
+  },
 
   // ---- The elderly person's own screen
   greeting: (hour: number): string => (hour < 12 ? 'Good morning,' : hour < 18 ? 'Good afternoon,' : 'Good evening,'),
@@ -220,10 +238,10 @@ const en = {
 export type Words = typeof en;
 
 const ar: Words = {
-  dir: 'rtl', other: 'English', otherLang: 'en',
+  lang: 'ar', dir: 'rtl', other: 'English', otherLang: 'en',
 
   title: 'أثير، رعاية العائلة', app: 'أثير', care: 'رعاية العائلة', loading: 'جارٍ فتح أثير…', noConnection: 'لا يوجد اتصال بالإنترنت. سيُفتح أثير تلقائيًا عند عودة الاتصال.',
-  close: 'إغلاق', cancel: 'إلغاء', back: 'رجوع', on: 'مفعّل', off: 'متوقف', show: 'إظهار', hide: 'إخفاء', saving: 'جارٍ الحفظ…',
+  close: 'إغلاق', cancel: 'إلغاء', back: 'رجوع', on: 'مفعّل', off: 'متوقف', show: 'إظهار', hide: 'إخفاء', save: 'حفظ', saving: 'جارٍ الحفظ…',
   ok: 'حسنًا', yes: 'نعم', comma: '، ', you: 'أنت',
   dark: 'ألوان داكنة', buttons: 'اللغة والصوت والمحادثة', chat: 'المحادثة', talkTo: 'التحدث إلى أثير',
 
@@ -286,7 +304,7 @@ const ar: Words = {
     manual_sos: name => `${own(name)}: «أحتاج مساعدة»`,
     emergency_services: name => `${own(name)}: مطلوب خدمات الطوارئ`,
     voice_emergency: name => `سمع أثير ما قد يكون حالة طارئة: ${own(name)}`,
-    unresponsive: name => `سمع أثير ما قد يكون حالة طارئة: ${own(name)}`,
+    unresponsive: name => `لم تصل إجابة على الاطمئنان: ${own(name)}`,
     fall: name => `احتمال سقوط: ${own(name)}`,
     missed_medication: name => `دواء فائت: ${own(name)}`,
   },
@@ -357,6 +375,21 @@ const ar: Words = {
   },
   everyDay: time => `كل يوم الساعة ${time}`, onDay: (day, time) => `${day}، الساعة ${time}`,
   throughAtheer: 'عبر أثير',
+  lookedAt: what => `تم الاطلاع على ${what}`,
+  look: { schedule: 'الجدول', notes: 'أحدث الملاحظات', family: 'أسماء العائلة' },
+
+  checkIn: {
+    title: hour => (hour < 12 ? 'اطمئنان الصباح' : 'الاطمئنان اليومي'),
+    offer: name => `يمكن لأثير أن يسأل ${own(name)} عن الحال كل يوم، ويخبر العائلة.`,
+    every: time => `كل يوم الساعة ${time}`,
+    setUp: 'تحديد الوقت', at: 'متى يسأل أثير؟', turnOff: 'إيقاف',
+    how: name => `يسأل أثير بصوت مسموع ويستمع، على جهاز ${own(name)}. تصل الإجابة إلى العائلة في سطر واحد. إذا لم تصل إجابة، يسأل مرة أخرى بعد 15 دقيقة، وبعد 15 دقيقة أخرى ينبه العائلة. يجب أن يكون أثير مفتوحًا على ذلك الجهاز، والتذكير مفعّلاً.`,
+    ask: (name, hour) => `${hour < 12 ? 'صباح الخير' : 'مساء الخير'} يا ${name}. كيف حالك اليوم؟`,
+    fine: 'أنا بخير', isFine: name => `${own(name)} بخير.`, thanks: 'يسعدني ذلك. سأخبر عائلتك.',
+    quiet: name => `${own(name)} بالقرب من الجهاز، لكن دون إجابة.`,
+    from: name => `الاطمئنان على ${own(name)}`,
+    told: 'تم إبلاغ عائلتك بعدم وصول إجابة بعد.',
+  },
 
   greeting: () => 'أهلاً،',
   feel: 'كيف حالك اليوم؟', sayIt: 'بالصوت', writeIt: 'بالكتابة',

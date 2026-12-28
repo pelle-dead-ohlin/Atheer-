@@ -20,6 +20,8 @@ function family(reminders: Reminder[] = [], more: Partial<Hands> = {}) {
     markDone: async (r: ReminderView) => { log.push(`done ${r.title} for ${r.day}`); return undo(r.title); },
     sendMessage: async text => { log.push(`sent ${text}`); },
     alertFamily: () => { log.push('alert'); },
+    look: {},
+    looked: what => { log.push(`looked at ${what}`); },
     ...more,
   };
   return { log, added, done, hands, call: (name: string, args: Record<string, unknown> = {}) => act({ name, args }, hands, done) };
@@ -141,6 +143,45 @@ test('alerts the family without claiming that it arrived', async () => {
 test('what this person may not do is refused', async () => {
   const { call } = family();
   for (const name of ['add_note', 'keep_note', 'delete_everything', 'constructor']) assert.equal((await call(name, { text: 'x' })).ok, false, name);
+});
+
+// ---- Looking things up
+
+test('gets only what it asks for, and that it looked is remembered', async () => {
+  const { call, log, done } = family([], { look: { schedule: () => ({ reminders: ['tablet'] }), notes: () => ({ notes: ['slept badly'] }) } });
+  assert.deepEqual(await call('read_schedule'), { ok: true, reminders: ['tablet'] });
+  assert.deepEqual(log, ['looked at schedule']);
+  assert.deepEqual(done, [], 'looking changes nothing');
+});
+
+test('cannot look at what is not there', async () => {
+  const { call, log } = family([], { look: { schedule: () => ({ reminders: [] }) } });
+  for (const name of ['read_notes', 'read_locations', 'read_', 'read_constructor']) assert.equal((await call(name)).ok, false, name);
+  assert.deepEqual(log, []);
+});
+
+// ---- The daily check-in
+
+test('tells the family in both languages how someone is, once Atheer has asked', async () => {
+  const told: object[] = [];
+  const { call } = family([], { tellFamily: line => { told.push(line); } });
+  assert.deepEqual(await call('tell_family', { english: ' Fatima slept badly. ', arabic: 'فاطمة ما نامت زين.' }), { ok: true });
+  assert.deepEqual(told, [{ en: 'Fatima slept badly.', ar: 'فاطمة ما نامت زين.' }]);
+  assert.equal((await call('tell_family', { english: 'Only this' })).ok, false);
+  assert.equal((await family().call('tell_family', { english: 'x', arabic: 'x' })).ok, false, 'not without a check-in');
+});
+
+test('sets up a daily check-in, one for each person', async () => {
+  const { call, added } = family();
+  await call('add_reminder', { title: 'Morning check-in', time: '09:00', kind: 'check-in', repeat: 'daily', atheer_asks: true });
+  assert.equal(added[0].asks, true);
+  await call('add_reminder', { title: 'Tablet', time: '09:00', kind: 'medication', repeat: 'daily', atheer_asks: true });
+  assert.equal(added[1].asks, undefined, 'a medicine is never a question');
+
+  const again = family([reminder('c1', 'Morning check-in', '09:00', { type: 'check-in', asks: true })]);
+  const outcome = await again.call('add_reminder', { title: 'Ask her', time: '10:00', kind: 'check-in', repeat: 'daily', atheer_asks: true });
+  assert.match(String(outcome.error), /already asks every day at 09:00/);
+  assert.deepEqual(again.added, []);
 });
 
 // ---- Taking back
