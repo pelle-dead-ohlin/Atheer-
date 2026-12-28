@@ -9,6 +9,7 @@ import { line } from '../lib/words';
 import { Family } from '../types';
 import { useAsk } from './Ask';
 import { column, Panel } from './Frame';
+import { PrivacyLink } from './Privacy';
 import { box, Button, Card, Dialog, field, Initial, Said, TextButton } from './ui';
 
 /** The way in, on the home screen */
@@ -139,6 +140,7 @@ export default function FamilyPanel({ title, familyId, family, people, sharing, 
         )}
         {family?.code && <FamilyCode familyId={familyId} code={family.code} />}
         {EMERGENCY_CALLS && family && <EmergencyNumber familyId={familyId} number={family.emergencyNumber || DEFAULT_EMERGENCY_NUMBER} />}
+        <PrivacyLink className="justify-start! self-start px-1.5 text-start" />
         <button type="button" onClick={onSignOut} className="flex min-h-12 items-center gap-2.5 self-start px-1.5 t-18 font-semibold">
           <LogOut aria-hidden className="size-[22px] rtl:-scale-x-100" />{w.signOut}
         </button>

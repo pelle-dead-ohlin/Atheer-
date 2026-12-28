@@ -154,7 +154,7 @@ const en = {
     canAsk: 'You can say, for example:',
     examples: {
       elderly: ['Remind me to take my tablet at eight', 'I took my tablet', 'Tell my family that I need milk'],
-      family_member: ['What is left for today?', 'Eye doctor on Thursday at ten', 'Write down that lunch went well'],
+      family_member: ['How was the week?', 'Eye doctor on Thursday at ten', 'Write down that lunch went well'],
     },
   },
   // What Atheer did
@@ -184,6 +184,33 @@ const en = {
     quiet: (name: string) => `${own(name)} is there, but didn’t want to answer.`,
     from: (name: string) => `Check-in with ${own(name)}`,
     told: 'Your family has been told that you have not answered yet.',
+  },
+
+  // ---- What Atheer can see. Privacy.tsx says what these words have to agree with.
+  privacy: {
+    title: 'What Atheer can see, and who sees it', link: 'What Atheer can see',
+    talk: 'Everyone in your family can read what you tell Atheer.',
+    intro: 'Everyone in a family sees the same things, and nobody outside it does. The AI, Google’s Gemini, starts with your name, the name of the person being cared for, the day and the time. For everything else it has to look, and only at what it needs for what you asked. Under each answer you see what it looked at.',
+    family: 'The family', ai: 'The AI',
+    items: [
+      { what: 'What you say or write to Atheer', family: 'Can read it, with the answer.', ai: 'Gets your words, and what was said just before.' },
+      { what: 'The schedule and the medicines', family: 'Sees them, and what was marked and when.', ai: 'Looks when it needs them for an answer, and gets the last two weeks for the weekly summary.' },
+      { what: 'Notes about how someone is', family: 'Can read them.', ai: 'Looks at the latest ten when it needs them, and gets those of the week for the weekly summary. It learns whether the family wrote them, but not who.' },
+      { what: 'The family chat', family: 'Can read it.', ai: 'Never sees it. It writes a message there only when you ask for one.' },
+      { what: 'Where someone is', family: 'Sees it while that person has “Share my location” on, and when the person being cared for calls for help.', ai: 'Never gets it.' },
+      { what: 'A call for help', family: 'Everyone gets it at once, with the words that raised it.', ai: 'Gets the day and the words for the weekly summary, but not the place.' },
+      { what: 'A photo of a medicine', family: 'Does not get it.', ai: 'Reads it once. Atheer does not keep it.' },
+      { what: 'Other names', family: 'Sees everyone’s name.', ai: 'Gets them when it looks who is in the family, or when they are in a note.' },
+    ],
+    moreTitle: 'Good to know',
+    more: [
+      'Atheer is not listening all the time. It listens after you tap, or after it has asked how you are, and the screen shows it.',
+      'Your browser turns what you say into words. Many browsers send the sound to their maker for that, such as Google for Chrome. Atheer only gets the words.',
+      'Everything is kept in Google’s Firebase. In Atheer, only people who joined with the family code can open it. Whoever runs Atheer could reach it there.',
+      'Notifications are locked on their way, so the companies that pass them on, such as Google and Apple, can’t read them.',
+      'Not possible yet: taking someone out of a family, and deleting a family. So give the family code only to people you trust. You can replace it at any time.',
+    ],
+    terms: 'What Google does with what the AI gets',
   },
 
   // ---- The sample family
@@ -429,7 +456,7 @@ const ar: Words = {
     canAsk: 'أمثلة لما يمكن طلبه:',
     examples: {
       elderly: ['ذكرني بالدواء الساعة ثمان', 'أخذت الدواء', 'أخبر العائلة أني أحتاج إلى حليب'],
-      family_member: ['ماذا بقي لليوم؟', 'موعد طبيب العيون يوم الخميس الساعة عشر', 'سجل ملاحظة: كان الغداء جيدًا'],
+      family_member: ['كيف كان الأسبوع؟', 'موعد طبيب العيون يوم الخميس الساعة عشر', 'سجل ملاحظة: كان الغداء جيدًا'],
     },
   },
   did: {
@@ -456,6 +483,32 @@ const ar: Words = {
     quiet: name => `${own(name)} بالقرب من الجهاز، لكن دون إجابة.`,
     from: name => `الاطمئنان على ${own(name)}`,
     told: 'تم إبلاغ عائلتك بعدم وصول إجابة بعد.',
+  },
+
+  privacy: {
+    title: 'ما الذي يراه أثير، ومن يراه', link: 'ما الذي يراه أثير',
+    talk: 'يمكن لجميع أفراد عائلتك قراءة ما يقال لأثير.',
+    intro: 'يرى جميع أفراد العائلة الأشياء نفسها، ولا يراها أحد خارجها. يبدأ الذكاء الاصطناعي، وهو Gemini من Google، باسمك واسم الشخص الذي ترعاه العائلة واليوم والوقت فقط. وكل ما عدا ذلك يطّلع عليه عند الحاجة إليه للرد. ويظهر تحت كل إجابة ما تم الاطلاع عليه.',
+    family: 'العائلة', ai: 'الذكاء الاصطناعي',
+    items: [
+      { what: 'ما يقال أو يكتب لأثير', family: 'يمكنها قراءته مع الإجابة.', ai: 'تصله الكلمات وما قيل قبلها مباشرة.' },
+      { what: 'الجدول والأدوية', family: 'تراها، وترى ما تم تأكيده ومتى.', ai: 'يطّلع عليها عند الحاجة للإجابة، ويصله الأسبوعان الأخيران لكتابة الملخص الأسبوعي.' },
+      { what: 'ملاحظات عن الحال', family: 'يمكنها قراءتها.', ai: 'يطّلع على آخر عشر ملاحظات عند الحاجة، وتصله ملاحظات الأسبوع لكتابة الملخص. يعرف إن كانت من العائلة، دون اسم كاتبها.' },
+      { what: 'محادثة العائلة', family: 'يمكنها قراءتها.', ai: 'لا يراها أبدًا. يكتب فيها رسالة فقط عند طلب ذلك.' },
+      { what: 'المكان', family: 'تراه عند تفعيل «مشاركة موقعي» من صاحب الجهاز، وعند طلب المساعدة من الشخص الذي ترعاه العائلة.', ai: 'لا يصله أبدًا.' },
+      { what: 'طلب المساعدة', family: 'يصل الجميع فورًا مع الكلمات التي أطلقته.', ai: 'يصله اليوم والكلمات لكتابة الملخص الأسبوعي، دون المكان.' },
+      { what: 'صورة الدواء', family: 'لا تصلها.', ai: 'يقرؤها مرة واحدة. أثير لا يحتفظ بها.' },
+      { what: 'الأسماء الأخرى', family: 'ترى أسماء الجميع.', ai: 'تصله عند الاطلاع على أفراد العائلة، أو إذا وردت في ملاحظة.' },
+    ],
+    moreTitle: 'من المفيد معرفته',
+    more: [
+      'لا يستمع أثير طوال الوقت. يستمع بعد الضغط على زر التحدث، أو بعد أن يسأل عن الحال، ويظهر ذلك على الشاشة.',
+      'المتصفح هو الذي يحوّل الكلام إلى نص. ترسل متصفحات كثيرة الصوت لذلك إلى الشركة التي تصنعها، مثل Google في Chrome. يصل إلى أثير النص فقط.',
+      'يُحفظ كل شيء في Firebase من Google. لا يفتحه في أثير إلا من انضم برمز العائلة. ويمكن لمن يدير أثير الوصول إليه هناك.',
+      'الإشعارات مشفّرة في طريقها، فلا يمكن للشركات التي تنقلها، مثل Google وApple، قراءتها.',
+      'غير متاح بعد: إخراج شخص من العائلة، وحذف العائلة. لذلك من الأفضل إعطاء رمز العائلة للموثوق بهم فقط. ويمكن تغييره في أي وقت.',
+    ],
+    terms: 'كيف تتعامل Google مع ما يصل إلى الذكاء الاصطناعي',
   },
 
   sample: {

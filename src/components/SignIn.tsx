@@ -5,6 +5,7 @@ import { startSample } from '../lib/trySample';
 import { Words } from '../lib/words';
 import { auth, useFirebase } from './FirebaseProvider';
 import { column, Emblem, PlainHeader } from './Frame';
+import { PrivacyLink } from './Privacy';
 import { Button, Card, field, TextButton } from './ui';
 
 const ERRORS: Record<string, keyof Words['signInError']> = {
@@ -120,6 +121,7 @@ export default function SignIn() {
           <Button tone="quiet" className="w-full" disabled={busy || trying === 'busy'} onClick={trySample}>{trying === 'busy' ? w.sample.starting : w.sample.start}</Button>
           <p role="status" className="snug font-semibold text-alert empty:hidden not-empty:mt-3">{trying === 'failed' ? w.sample.failed : ''}</p>
         </Card>
+        <PrivacyLink className="mt-4 self-center" />
       </main>
     </div>
   );

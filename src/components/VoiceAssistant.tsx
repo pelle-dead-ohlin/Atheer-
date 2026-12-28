@@ -6,6 +6,7 @@ import { WORDS } from '../lib/words';
 import { UserProfile } from '../types';
 import { useAsk } from './Ask';
 import { column, hasMouse, Panel } from './Frame';
+import { PrivacyLink } from './Privacy';
 import { Button, Card, field, RoundButton, Said, TextButton } from './ui';
 import VoiceHistory, { DeedRow, LookedAt, Talk } from './VoiceHistory';
 
@@ -140,6 +141,7 @@ export default function VoiceAssistant({ voice, asks, checkIn, profile, members,
             </ul>
           </div>
         )}
+        {!heard && <div><p className="t-16 snug text-soft">{w.privacy.talk}</p><PrivacyLink className="text-start" /></div>}
         <VoiceHistory familyId={profile.familyId} me={profile.uid} members={members} now={now} except={answer?.id} />
       </div>
     </Panel>

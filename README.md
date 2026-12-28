@@ -9,22 +9,44 @@ Arabic or English, and it gets things done:
 - **"I fell and I can't get up"** alerts the whole family. When someone taps "I'm on my way", the person
   waiting for help sees and hears who is coming.
 
+It also starts things by itself:
+
+- **Every day it asks how they are**, out loud, at a time the family sets. The family gets the answer in one
+  line. If nobody answers, Atheer asks once more after 15 minutes, and 15 minutes later it alerts the family.
+- **Every week it sums up** the medicines, the notes and the calls for help. The same week fits on one page to
+  print for a doctor.
+- **When a medicine is often marked late**, it suggests a better time. Someone in the family decides.
+- **From a photo of a medicine box or a prescription** it drafts the reminders. Nothing is saved before someone
+  in the family has checked them.
+
 It shows everything it did, with an Undo button for whatever can be taken back. The family also shares a
 schedule, notes, a chat and a map.
 
-**Open it at <https://pelle-dead-ohlin.github.io/Atheer-/>**
+**Open it at <https://pelle-dead-ohlin.github.io/Atheer-/>**, and press "Try the sample family" to look around
+in a made-up family without an account.
 
 ## How the agent works
 
-1. The page sends what was said to the server, with today's schedule and the latest notes.
-2. The AI (Gemini) answers, or asks for one of its tools: add a reminder, mark one as done, message the
-   family, write a note, alert the family, or take back something it did.
+1. The page sends what was said to the server, with two names, the day and the time.
+2. The AI (Gemini) answers, or asks for one of its tools. It can look at the schedule, the notes, the last
+   seven days or the names in the family. It can add a reminder, mark one as done, message the family, write a
+   note, alert the family, or take back something it did.
 3. The page checks what the AI asks for, does it with the rights of the person who is signed in, and tells
    the AI what came of it. The AI never touches the family's data itself.
 
 Help must not depend on the AI. If it fails, or takes longer than ten seconds, words that sound like an
 emergency still alert the family. That check is in the page itself, in English and Arabic. Atheer gives no
 advice about medicine, and never claims to have phoned anyone.
+
+## Privacy
+
+The AI gets only what it needs for each request, never the chat or where anyone is, and every answer shows what
+it looked at. "What Atheer can see", on the first page and in the family menu, tells the family all of it. If
+you change what the AI gets ([looks.ts](src/lib/looks.ts)) or who may read what
+([firestore.rules](firestore.rules)), change those words too.
+
+Use a Gemini key from a Google project with billing switched on before real families use Atheer. With a free
+key, [Google's terms](https://ai.google.dev/gemini-api/terms) let it use what is sent to improve its products.
 
 ## Where it runs
 
@@ -33,12 +55,14 @@ advice about medicine, and never claims to have phoned anyone.
 - **The AI and the notifications** run on the Google AI Studio site,
   <https://atheer-family-care.ai.studio>, which keeps the Gemini key private. Keep that site published, and
   republish it after changing `server.ts` or `server/`. Until then the page works with the older version: it
-  answers, but does nothing, and nothing reaches closed phones.
-- **Accounts and family data** are in Firebase.
+  answers, but does nothing, reads no photos, writes no summaries, and nothing reaches closed phones.
+- **Accounts and family data** are in Firebase. Sample families are marked with `sample: true`.
 
-Atheer is a web app, and there is nothing to install. On an iPhone or iPad, notifications only arrive while it is
-closed if it has been added to the home screen (Share, then Add to Home Screen) and is opened from there.
+Atheer is a web app, and there is nothing to install. The daily check-in and the reminders need Atheer to be open
+on the device of the person being cared for. On an iPhone or iPad, notifications only arrive while it is closed if
+it has been added to the home screen (Share, then Add to Home Screen) and is opened from there.
 
 ## Tests
 
-`npm test` checks the agent, its tools, the emergency words and the server. `npm run lint` checks the types.
+`npm test` checks the agent, its tools, the check-in, the history of the medicines, the emergency words and the
+server. `npm run lint` checks the types.

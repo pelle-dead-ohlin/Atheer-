@@ -9,7 +9,8 @@
         "code": { "type": "string", "description": "Unique join code" },
         "createdAt": { "type": "string", "format": "date-time" },
         "members": { "type": "array", "items": { "type": "string" }, "description": "User IDs of family members" },
-        "emergencyNumber": { "type": "string", "description": "Number the emergency button phones, default 998" }
+        "emergencyNumber": { "type": "string", "description": "Number the emergency button phones, default 998" },
+        "sample": { "type": "boolean", "description": "Made up, for people who only want to look" }
       },
       "required": ["name", "code", "members"]
     },
@@ -72,6 +73,12 @@
         "time": { "type": "string", "description": "HH:mm" },
         "repeat": { "type": "string", "enum": ["daily", "once"], "description": "Missing means daily" },
         "date": { "type": "string", "format": "date", "description": "Day of a one-off reminder" },
+        "asks": { "type": "boolean", "description": "The daily check-in: Atheer asks how they are at this time" },
+        "starts": { "type": "string", "format": "date", "description": "First day it is for" },
+        "ends": { "type": "string", "format": "date", "description": "Last day of a daily one, such as a course of medicine" },
+        "history": { "type": "object", "description": "Every time it was marked as done, by day: at, by (name), own (by the person being cared for) and time (when it was planned)" },
+        "removedOn": { "type": "string", "format": "date", "description": "Out of the schedule since then, and kept for its history" },
+        "keptOn": { "type": "string", "format": "date", "description": "When the family last decided against a better time" },
         "lastCompletedDate": { "type": "string", "format": "date", "description": "Last day this was marked done" },
         "completedAt": { "type": "string", "format": "date-time" },
         "completedByName": { "type": "string" },
@@ -88,8 +95,8 @@
       "properties": {
         "elderlyId": { "type": "string" },
         "authorId": { "type": "string", "description": "Who wrote it" },
-        "type": { "type": "string", "enum": ["wellness", "symptom", "emergency"] },
-        "data": { "type": "object" },
+        "type": { "type": "string", "enum": ["wellness", "symptom", "emergency", "weekly"] },
+        "data": { "type": "object", "description": "transcript: the words. line: the answer to a check-in for the family, in en and ar. week: the summary of seven days, for type weekly" },
         "timestamp": { "type": "string", "format": "date-time" },
         "summary": { "type": "string", "description": "AI-generated summary of the entry" }
       },
@@ -139,7 +146,8 @@
         "aiResponse": { "type": "string" },
         "timestamp": { "type": "string", "format": "date-time" },
         "language": { "type": "string", "description": "e.g. 'en-US' or 'ar-SA'" },
-        "did": { "type": "array", "items": { "type": "object" }, "description": "What Atheer did about it, see Deed in src/lib/tools.ts" }
+        "did": { "type": "array", "items": { "type": "object" }, "description": "What Atheer did about it, see Deed in src/lib/tools.ts" },
+        "looked": { "type": "array", "items": { "type": "string" }, "description": "What it looked at first: schedule, notes, week or family" }
       },
       "required": ["userId", "userText", "aiResponse", "timestamp", "language"]
     },
