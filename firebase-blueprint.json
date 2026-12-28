@@ -9,7 +9,8 @@
         "code": { "type": "string", "description": "Unique join code" },
         "createdAt": { "type": "string", "format": "date-time" },
         "members": { "type": "array", "items": { "type": "string" }, "description": "User IDs of family members" },
-        "emergencyNumber": { "type": "string", "description": "Number the emergency button phones, default 998" }
+        "emergencyNumber": { "type": "string", "description": "Number the emergency button phones, default 998" },
+        "sample": { "type": "boolean", "description": "Made up, for people who only want to look" }
       },
       "required": ["name", "code", "members"]
     },
@@ -54,7 +55,8 @@
           "type": "object",
           "properties": {
             "language": { "type": "string", "description": "Preferred language, e.g., 'ar-AE'" },
-            "timeZone": { "type": "string", "description": "IANA zone, e.g. 'Asia/Dubai'. Reminder times are in this zone" }
+            "timeZone": { "type": "string", "description": "IANA zone, e.g. 'Asia/Dubai'. Reminder times are in this zone" },
+            "phones": { "type": "object", "description": "Devices that get notifications, by device id: endpoint and keys of the browser's push service, and lang" }
           }
         }
       },
@@ -71,6 +73,12 @@
         "time": { "type": "string", "description": "HH:mm" },
         "repeat": { "type": "string", "enum": ["daily", "once"], "description": "Missing means daily" },
         "date": { "type": "string", "format": "date", "description": "Day of a one-off reminder" },
+        "asks": { "type": "boolean", "description": "The daily check-in: Atheer asks how they are at this time" },
+        "starts": { "type": "string", "format": "date", "description": "First day it is for" },
+        "ends": { "type": "string", "format": "date", "description": "Last day of a daily one, such as a course of medicine" },
+        "history": { "type": "object", "description": "Every time it was marked as done, by day: at, by (name), own (by the person being cared for) and time (when it was planned)" },
+        "removedOn": { "type": "string", "format": "date", "description": "Out of the schedule since then, and kept for its history" },
+        "keptOn": { "type": "string", "format": "date", "description": "When the family last decided against a better time" },
         "lastCompletedDate": { "type": "string", "format": "date", "description": "Last day this was marked done" },
         "completedAt": { "type": "string", "format": "date-time" },
         "completedByName": { "type": "string" },
@@ -87,8 +95,8 @@
       "properties": {
         "elderlyId": { "type": "string" },
         "authorId": { "type": "string", "description": "Who wrote it" },
-        "type": { "type": "string", "enum": ["wellness", "symptom", "emergency"] },
-        "data": { "type": "object" },
+        "type": { "type": "string", "enum": ["wellness", "symptom", "emergency", "weekly"] },
+        "data": { "type": "object", "description": "transcript: the words. line: the answer to a check-in for the family, in en and ar. week: the summary of seven days, for type weekly" },
         "timestamp": { "type": "string", "format": "date-time" },
         "summary": { "type": "string", "description": "AI-generated summary of the entry" }
       },
@@ -105,7 +113,9 @@
         "status": { "type": "string", "enum": ["active", "resolved"] },
         "notifiedMemberId": { "type": "string", "description": "Closest member notified" },
         "raisedBy": { "type": "string" },
+        "said": { "type": "string", "description": "The words to Atheer that raised it" },
         "location": { "type": "object", "description": "lat, lng, updatedAt at the time of the alert" },
+        "going": { "type": "object", "description": "Who is on the way, by user ID: name and at" },
         "resolvedBy": { "type": "string" },
         "resolvedByName": { "type": "string" },
         "resolvedAt": { "type": "string", "format": "date-time" },
@@ -121,6 +131,7 @@
         "senderId": { "type": "string" },
         "senderName": { "type": "string" },
         "text": { "type": "string" },
+        "via": { "type": "string", "enum": ["atheer"], "description": "Said to Atheer, which passed it on" },
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "senderName", "text", "timestamp"]
@@ -134,7 +145,9 @@
         "userText": { "type": "string" },
         "aiResponse": { "type": "string" },
         "timestamp": { "type": "string", "format": "date-time" },
-        "language": { "type": "string", "description": "e.g. 'en-US' or 'ar-SA'" }
+        "language": { "type": "string", "description": "e.g. 'en-US' or 'ar-SA'" },
+        "did": { "type": "array", "items": { "type": "object" }, "description": "What Atheer did about it, see Deed in src/lib/tools.ts" },
+        "looked": { "type": "array", "items": { "type": "string" }, "description": "What it looked at first: schedule, notes, week or family" }
       },
       "required": ["userId", "userText", "aiResponse", "timestamp", "language"]
     },

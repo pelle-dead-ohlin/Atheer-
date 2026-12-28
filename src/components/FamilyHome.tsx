@@ -1,16 +1,20 @@
-import { resolveAlert } from '../lib/actions';
+import { Bell, Smile } from 'lucide-react';
+import { resolveAlert, setGoing } from '../lib/actions';
 import { needsSomeone, todayProgress } from '../lib/care';
 import { useLanguage } from '../lib/language';
+import { clockTime, isToday } from '../lib/when';
 import { EmergencyAlert, UserProfile } from '../types';
 import { useAsk } from './Ask';
-import { AlertCard, helpTitle } from './EmergencyPanel';
+import CheckInRow from './CheckInRow';
+import { AlertCard, Coming, helpTitle } from './EmergencyPanel';
 import { FamilyRow } from './FamilyPanel';
 import { BottomBar, column, Header, Trio, useWide } from './Frame';
 import { HomeProps } from './Home';
 import { MapCard, useNearest } from './MapCoordination';
 import { NoteList } from './Notes';
 import Schedule from './Schedule';
-import { AddButton, Button, Card, field, Heading, Status, TextButton } from './ui';
+import { AddButton, box, Button, Card, field, Heading, Said, Status, TextButton } from './ui';
+import { WeekCard } from './Week';
 
 function CallForHelp({ alert, small, home }: { alert: EmergencyAlert; small: boolean; home: HomeProps }) {
   const { w } = useLanguage();
@@ -20,21 +24,30 @@ function CallForHelp({ alert, small, home }: { alert: EmergencyAlert; small: boo
     <AlertCard
       alert={alert} small={small} now={home.now} title={helpTitle(w, alert, home.members)}
       closest={useNearest(home.people, person)?.text} place={person?.at || alert.location}
+      going={home.profile.uid in (alert.going || {})}
+      onGoing={going => save(() => setGoing(home.profile, alert.id, going), w.fail.save)}
       onClear={() => save(() => resolveAlert(home.profile, alert.id), w.fail.clear)}
-    />
+    >
+      <Coming alert={alert} people={home.people} className="mt-2 t-18" />
+    </AlertCard>
   );
 }
 
 /** A family member's screen: what needs someone, the day, the map and the notes. */
-export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
+export default function FamilyHome({ home, elders, onCareFor, zoneNote, onCheckIn, turnOnAlerts }: {
   home: HomeProps;
   elders: UserProfile[];
   onCareFor: (uid: string) => void;
   zoneNote?: string;
+  /** At what time Atheer asks how they are, or null for not at all */
+  onCheckIn: (time: string | null) => Promise<unknown>;
+  /** Left out once they are on, on this device */
+  turnOnAlerts?: () => void;
 }) {
-  const { w } = useLanguage();
+  const { w, lang } = useLanguage();
   const wide = useWide();
   const { profile, caredFor, people, members, reminders, logs, alerts, now, open } = home;
+  const today = logs.find(l => l.data?.line && isToday(l.timestamp, now)); // how they are, from the check-in
 
   const { missed, due } = todayProgress(reminders), next = reminders.find(r => r.state === 'upcoming' && r.time);
   const calm = alerts.length === 0 && needsSomeone(reminders).length === 0;
@@ -45,6 +58,12 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
         <Status colour={alerts.length ? 'alert' : calm ? 'live' : 'amber'} className="mt-1.5">
           {alerts.length ? w.openAlerts(alerts.length) : due ? w.due(due) : missed ? w.missed(missed) : w.clear}
         </Status>
+      )}
+      {today?.data.line && (
+        <p className="mt-2 flex items-start gap-2 t-18 snug font-medium">
+          <Smile aria-hidden className="mt-[.12em] size-[1.2em] shrink-0 text-checkin" strokeWidth={2.1} />
+          <span><Said>{today.data.line[lang]}</Said> <span className="t-16 font-normal text-soft">{clockTime(new Date(today.timestamp))}</span></span>
+        </p>
       )}
       {calm && next && <p className="mt-1.5 text-soft">{w.nextIs(next.title, next.time)}</p>}
       {elders.length > 1 && (
@@ -59,13 +78,29 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
   );
 
   const calls = alerts.map((alert, i) => <CallForHelp key={alert.id} alert={alert} small={i > 0} home={home} />);
-  const day = caredFor ? <Schedule key={caredFor.uid} reminders={reminders} name={caredFor.displayName} me={profile.displayName} wide={wide} note={zoneNote} actions={home.actions} /> : (
+  // Without this nobody hears a call for help, so it is not hidden in the family panel
+  const quiet = turnOnAlerts && (
+    <button type="button" onClick={turnOnAlerts} className={`${box} flex w-full flex-wrap items-center gap-x-3.5 gap-y-2 px-4.5 py-4 text-start`}>
+      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-olive text-on-olive"><Bell aria-hidden className="size-5.5" /></span>
+      <span className="min-w-min flex-1">
+        <span className="block t-18 snug font-semibold">{w.alertsOn}</span>{' '}
+        <span className="block t-16 snug text-soft">{w.alertsOnText}</span>
+      </span>
+    </button>
+  );
+  const day = caredFor ? (
+    <>
+      <Schedule key={caredFor.uid} reminders={reminders} name={caredFor.displayName} me={profile.displayName} wide={wide} note={zoneNote} actions={home.actions} />
+      <CheckInRow name={caredFor.displayName} checkIn={reminders.find(r => r.asks)} onSet={onCheckIn} onOff={() => onCheckIn(null)} />
+    </>
+  ) : (
     <div className={wide ? '' : 'pb-2'}>
       <h2 className="serif-24">{w.nobodyYet}</h2>
       <p className="mt-1.5 mb-4">{w.nobodyYetText}</p>
       <Button onClick={() => open('family')}>{w.seeCode}</Button>
     </div>
   );
+  const past = home.week.week, week = (past.planned > 0 || past.checkIns) && <WeekCard view={home.week} actions={home.weekActions} onOpen={() => open('week')} />;
   const newest = wide ? 3 : 2;
   const notes = caredFor && (
     <>
@@ -84,7 +119,9 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
       <main className={`${column} flex flex-1 flex-col gap-4.5 pt-5 pb-6.5`}>
         {overview}
         {calls}
+        {quiet}
         <Card className="px-4.5 pt-4 pb-2">{day}</Card>
+        {week && <Card>{week}</Card>}
         {map}
         {notes && <Card className="px-4.5 pt-4 pb-2.5">{notes}</Card>}
         {family}
@@ -102,10 +139,11 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
         <div className="flex flex-1">
           <div className="flex min-w-0 flex-[1_1_17.5rem] flex-col gap-7 ps-8 pe-6.5 pt-7">
             {overview}
+            {quiet}
             {notes && <section>{notes}</section>}
             <div className="sticky bottom-0 mt-auto bg-ground pt-2.5 pb-5.5">{trio}</div>
           </div>
-          <section className="min-w-0 flex-[6_1_26.25rem] border-x border-line bg-card px-3 pt-6 pb-6.5"><div className="mx-auto max-w-200 px-5">{day}</div></section>
+          <section className="min-w-0 flex-[6_1_26.25rem] border-x border-line bg-card px-3 pt-6 pb-6.5"><div className="mx-auto max-w-200 px-5">{day}{week && <div className="mt-6 border-t border-line pt-4">{week}</div>}</div></section>
           <div className="flex min-w-0 flex-[1_1_18.75rem] flex-col gap-4.5 px-5 pt-6 pb-5.5">{map}{family}</div>
         </div>
       </main>

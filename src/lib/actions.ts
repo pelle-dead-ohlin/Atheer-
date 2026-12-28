@@ -1,8 +1,12 @@
 import {
-  addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, setDoc, updateDoc, writeBatch,
+  addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { db } from '../components/FirebaseProvider';
-import { AlertType, Family, Reminder, UserProfile, UserRole } from '../types';
+import { AlertType, EmergencyAlert, Family, Reminder, Summary, UserProfile, UserRole } from '../types';
+import { CareClock, firstDay, ReminderView } from './care';
+import type { Line } from './checkin';
+import { lastMark } from './doses';
+import { ring } from './push';
 
 /** Off: asking for help alerts the family and phones nobody. Set to true to bring the call button back. */
 export const EMERGENCY_CALLS: boolean = false;
@@ -20,25 +24,26 @@ function newFamilyCode(): string {
   return Array.from(bytes, b => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
 }
 
-type NewProfile = Pick<UserProfile, 'uid' | 'displayName' | 'role'>;
+type NewProfile = Omit<UserProfile, 'familyId'>;
 
-export async function createFamily(profile: NewProfile, name: string): Promise<UserProfile> {
-  const familyRef = doc(collection(db, 'families'));
+/** `store`: another connection to the database, for someone who is not the one signed in on this page */
+export async function createFamily(profile: NewProfile, name: string, store = db, sample = false): Promise<UserProfile> {
+  const familyRef = doc(collection(store, 'families'));
   const code = newFamilyCode();
   const createdAt = new Date().toISOString();
   const fullProfile: UserProfile = { ...profile, familyId: familyRef.id };
 
-  const batch = writeBatch(db);
-  batch.set(familyRef, { name: name || 'Our Care Circle', code, members: [profile.uid], createdAt });
-  batch.set(doc(db, 'familyCodes', code), { familyId: familyRef.id, createdAt });
-  batch.set(doc(db, 'profiles', profile.uid), fullProfile);
+  const batch = writeBatch(store);
+  batch.set(familyRef, { name: name || 'Our Care Circle', code, members: [profile.uid], createdAt, ...(sample ? { sample } : {}) });
+  batch.set(doc(store, 'familyCodes', code), { familyId: familyRef.id, createdAt });
+  batch.set(doc(store, 'profiles', profile.uid), fullProfile);
   await batch.commit();
   return fullProfile;
 }
 
-export async function joinFamily(profile: NewProfile, rawCode: string): Promise<UserProfile> {
+export async function joinFamily(profile: NewProfile, rawCode: string, store = db): Promise<UserProfile> {
   const code = rawCode.trim().toUpperCase();
-  const lookup = /^[A-Z0-9]{6,8}$/.test(code) ? await getDoc(doc(db, 'familyCodes', code)) : null;
+  const lookup = /^[A-Z0-9]{6,8}$/.test(code) ? await getDoc(doc(store, 'familyCodes', code)) : null;
   if (!lookup?.exists()) {
     throw Object.assign(new Error('Family code not found'), { code: 'atheer/code-not-found' });
   }
@@ -46,10 +51,10 @@ export async function joinFamily(profile: NewProfile, rawCode: string): Promise<
   const familyId: string = lookup.data().familyId;
   const fullProfile: UserProfile = { ...profile, familyId };
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'families', familyId, 'joinProofs', profile.uid), { code, createdAt: new Date().toISOString() });
-  batch.update(doc(db, 'families', familyId), { members: arrayUnion(profile.uid) });
-  batch.set(doc(db, 'profiles', profile.uid), fullProfile);
+  const batch = writeBatch(store);
+  batch.set(doc(store, 'families', familyId, 'joinProofs', profile.uid), { code, createdAt: new Date().toISOString() });
+  batch.update(doc(store, 'families', familyId), { members: arrayUnion(profile.uid) });
+  batch.set(doc(store, 'profiles', profile.uid), fullProfile);
   await batch.commit();
   return fullProfile;
 }
@@ -78,20 +83,24 @@ export const updateFamily = (familyId: string, changes: Partial<Pick<Family, 'em
 
 // ---- Emergency alerts ------------------------------------------------------------
 
-export async function createAlert(profile: UserProfile, type: AlertType, elderlyId: string) {
-  const ref = doc(collection(db, 'families', profile.familyId, 'emergencyAlerts'));
-  await setDoc(ref, {
+/**
+ * `said` are the words that raised it, if any. `saved` resolves once the alert has arrived.
+ * With an `id` of its own, it stays one alert, however many devices raise it.
+ */
+export function createAlert(profile: UserProfile, type: AlertType, elderlyId: string, said = '', id?: string): { id: string; saved: Promise<void> } {
+  const alerts = collection(db, 'families', profile.familyId, 'emergencyAlerts'), ref = id ? doc(alerts, id) : doc(alerts);
+  const saved = setDoc(ref, {
     elderlyId,
     familyId: profile.familyId,
     raisedBy: profile.uid,
+    ...(said ? { said } : {}),
     type,
     status: 'active',
     priority: type === 'manual_sos' ? 'high' : 'critical',
     timestamp: new Date().toISOString(),
-  });
-
-  // Add where they are, if the device will say. The alert itself never waits for this.
-  if (profile.role === UserRole.ELDERLY && navigator.geolocation) {
+  }).then(() => {
+    // Add where they are, if the device will say. The alert itself never waits for this.
+    if (profile.role !== UserRole.ELDERLY || !navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         updateDoc(ref, {
@@ -101,8 +110,15 @@ export async function createAlert(profile: UserProfile, type: AlertType, elderly
       err => console.warn('No location for alert:', err.message),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 },
     );
-  }
+  });
+  return { id: ref.id, saved };
 }
+
+/** Tells everyone, and above all the person who needs help, that this person is coming. Or that they can't, after all. */
+export const setGoing = (profile: UserProfile, alertId: string, going: boolean) =>
+  updateDoc(doc(db, 'families', profile.familyId, 'emergencyAlerts', alertId), {
+    [`going.${profile.uid}`]: going ? { name: profile.displayName, at: new Date().toISOString() } : deleteField(),
+  });
 
 export const resolveAlert = (profile: UserProfile, alertId: string) =>
   updateDoc(doc(db, 'families', profile.familyId, 'emergencyAlerts', alertId), {
@@ -112,40 +128,88 @@ export const resolveAlert = (profile: UserProfile, alertId: string) =>
     resolvedAt: new Date().toISOString(),
   });
 
+/** Every call for help about this person since then, also the ones that have been cleared */
+export async function callsSince(familyId: string, elderlyId: string, since: Date): Promise<EmergencyAlert[]> {
+  const found = await getDocs(query(collection(db, 'families', familyId, 'emergencyAlerts'), where('timestamp', '>=', since.toISOString())));
+  return found.docs.map(d => ({ id: d.id, ...d.data() }) as EmergencyAlert)
+    .filter(a => a.elderlyId === elderlyId)
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+}
+
 // ---- Reminders ---------------------------------------------------------------------
 
-export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type'> & { repeat: 'daily' | 'once'; date?: string };
+export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type' | 'asks' | 'ends'> & { repeat: 'daily' | 'once'; date?: string };
 
-export const addReminder = (familyId: string, elderlyId: string, r: NewReminder) =>
-  addDoc(collection(db, 'families', familyId, 'reminders'), {
-    elderlyId,
-    title: r.title.trim(),
-    time: r.time,
-    type: r.type,
-    repeat: r.repeat,
-    ...(r.repeat === 'once' ? { date: r.date } : {}),
-    status: 'pending',
-    voiceNotice: true,
-    timestamp: new Date().toISOString(),
+const reminder = (familyId: string, id: string) => doc(db, 'families', familyId, 'reminders', id);
+
+/** `clock`: the day and the time where they live */
+const newReminder = (elderlyId: string, r: NewReminder, clock: CareClock) => ({
+  elderlyId,
+  title: r.title.trim(),
+  time: r.time,
+  type: r.type,
+  repeat: r.repeat,
+  ...(r.repeat === 'once' ? { date: r.date } : {}),
+  ...(r.asks ? { asks: true } : {}),
+  ...(r.ends ? { ends: r.ends } : {}),
+  starts: r.repeat === 'once' ? r.date : firstDay(r.time, clock),
+  status: 'pending',
+  voiceNotice: true,
+  timestamp: new Date().toISOString(),
+});
+
+export const addReminder = (familyId: string, elderlyId: string, r: NewReminder, clock: CareClock) =>
+  addDoc(collection(db, 'families', familyId, 'reminders'), newReminder(elderlyId, r, clock));
+
+/** All of them, or none */
+export function addReminders(familyId: string, elderlyId: string, reminders: NewReminder[], clock: CareClock) {
+  const batch = writeBatch(db);
+  for (const r of reminders) batch.set(doc(collection(db, 'families', familyId, 'reminders')), newReminder(elderlyId, r, clock));
+  return batch.commit();
+}
+
+/** Marks it as done for `r.day`, which just after midnight can be yesterday. Every mark is kept. */
+export function completeReminder(profile: UserProfile, r: ReminderView) {
+  const at = new Date().toISOString(), by = profile.displayName;
+  return updateDoc(reminder(profile.familyId, r.id), {
+    lastCompletedDate: r.day,
+    completedAt: at,
+    completedByName: by,
+    [`history.${r.day}`]: { at, by, time: r.time || '', ...(profile.uid === r.elderlyId ? { own: true } : {}) },
+  });
+}
+
+/** As it was before it was marked for `day` */
+function unmarked(r: Reminder, day: string) {
+  const last = lastMark(r, day);
+  return {
+    lastCompletedDate: last?.day || deleteField(),
+    completedAt: last?.mark.at || deleteField(),
+    completedByName: last?.mark.by || deleteField(),
+  };
+}
+
+export const undoReminder = (familyId: string, r: ReminderView) =>
+  updateDoc(reminder(familyId, r.id), { ...unmarked(r, r.day), [`history.${r.day}`]: deleteField() });
+
+/** From now on at another time. What is waiting today still is. */
+export const moveReminder = (familyId: string, r: Reminder, time: string) => updateDoc(reminder(familyId, r.id), { time });
+
+/** The daily check-in at another time. If that is still ahead today Atheer asks today, also when it has asked before. If not, tomorrow. */
+export const moveCheckIn = (familyId: string, r: Reminder, time: string, title: string, clock: CareClock) =>
+  updateDoc(reminder(familyId, r.id), {
+    time, title, timestamp: new Date().toISOString(),
+    ...(time >= clock.time && r.lastCompletedDate === clock.date ? unmarked(r, clock.date) : {}),
   });
 
-/** `day` is the day being ticked off, which just after midnight can be yesterday. */
-export const completeReminder = (profile: UserProfile, reminderId: string, day: string) =>
-  updateDoc(doc(db, 'families', profile.familyId, 'reminders', reminderId), {
-    lastCompletedDate: day,
-    completedAt: new Date().toISOString(),
-    completedByName: profile.displayName,
-  });
+/** Someone in the family has looked at the better time that Atheer suggests, and keeps this one */
+export const keepTime = (familyId: string, r: Reminder, today: string) => updateDoc(reminder(familyId, r.id), { keptOn: today });
 
-export const undoReminder = (familyId: string, reminderId: string) =>
-  updateDoc(doc(db, 'families', familyId, 'reminders', reminderId), {
-    lastCompletedDate: deleteField(),
-    completedAt: deleteField(),
-    completedByName: deleteField(),
-  });
+/** Takes it out of the schedule. What is known about a medicine stays, or last week would look different tomorrow. */
+export const removeReminder = (familyId: string, r: Reminder, today: string) =>
+  (r.type === 'medication' && (r.history || (r.starts || today) < today) ? updateDoc(reminder(familyId, r.id), { removedOn: today }) : deleteReminder(familyId, r.id));
 
-export const deleteReminder = (familyId: string, reminderId: string) =>
-  deleteDoc(doc(db, 'families', familyId, 'reminders', reminderId));
+export const deleteReminder = (familyId: string, id: string) => deleteDoc(reminder(familyId, id));
 
 // ---- Health logs ---------------------------------------------------------------------
 
@@ -158,3 +222,35 @@ export const addHealthLog = (profile: UserProfile, elderlyId: string, transcript
     ...(summary ? { summary } : {}),
     timestamp: new Date().toISOString(),
   });
+
+/** Adds to the answer to a check-in what the family gets to read about it */
+export const addLine = (familyId: string, logId: string, line: Line) =>
+  updateDoc(doc(db, 'families', familyId, 'healthLogs', logId), { 'data.line': line, summary: line.en });
+
+/** One summary for each last day, so that two devices don't make two */
+export const saveSummary = (profile: UserProfile, elderlyId: string, week: Summary) =>
+  setDoc(doc(db, 'families', profile.familyId, 'healthLogs', `week-${elderlyId}-${week.to}`), {
+    elderlyId,
+    authorId: profile.uid,
+    type: 'weekly',
+    data: { week },
+    summary: week.family.en,
+    timestamp: new Date().toISOString(),
+  });
+
+export const deleteHealthLog = (familyId: string, logId: string) =>
+  deleteDoc(doc(db, 'families', familyId, 'healthLogs', logId));
+
+// ---- Messages ---------------------------------------------------------------------------
+
+/** `via`: said to Atheer, which passed it on */
+export async function sendMessage(profile: UserProfile, members: UserProfile[], text: string, via?: 'atheer') {
+  await addDoc(collection(db, 'families', profile.familyId, 'messages'), {
+    senderId: profile.uid,
+    senderName: profile.displayName,
+    text,
+    ...(via ? { via } : {}),
+    timestamp: new Date().toISOString(),
+  });
+  ring(members, profile.uid, () => ({ title: profile.displayName, body: text }), { tag: 'chat' }); // the message has arrived, so nobody waits for this
+}

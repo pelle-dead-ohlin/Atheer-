@@ -18,9 +18,9 @@ export interface ReminderActions {
 export const isComing = (r: ReminderView) => r.state === 'scheduled' || r.state === 'skipped';
 
 const SIZES = {
-  phone: { row: 'py-[13px]', time: 't-20', title: 't-18', kind: 't-16', button: 'size-12' },
-  wide: { row: 'py-[15px]', time: 't-24', title: 't-20', kind: 't-16', button: 'size-14' },
-  elder: { row: 'py-[17px]', time: 't-27', title: 't-22', kind: 't-18', button: 'size-14' },
+  phone: { row: 'py-[13px]', time: 't-20', title: 't-18', kind: 'tag-16', button: 'size-12' },
+  wide: { row: 'py-[15px]', time: 't-24', title: 't-20', kind: 'tag-16', button: 'size-14' },
+  elder: { row: 'py-[17px]', time: 't-27', title: 't-22', kind: 'tag-18', button: 'size-14' },
 };
 
 export function ReminderTime({ r, className }: { r: ReminderView; className: string }) {
@@ -76,7 +76,8 @@ export function Row({ r, size, me, actions, editing = false, className = '' }: {
   const kind = by || <KindPill type={r.type} className={s.kind} />;
   const more = r.state === 'missed' ? <p className="mt-0.5 t-17 snug font-semibold text-amber">{w.notMarked}</p>
     : r.state === 'scheduled' ? <p className="mt-0.5 t-17 snug">{dayName(r.day, lang)}</p>
-    : r.state === 'skipped' ? <p className="mt-0.5 t-17 snug">{w.tomorrow}</p> : null;
+    : r.state === 'skipped' ? <p className="mt-0.5 t-17 snug">{w.tomorrow}</p>
+    : r.ends && open ? <p className="mt-0.5 t-16 snug text-soft">{w.until(dayName(r.ends, lang))}</p> : null;
 
   const words = size === 'wide' ? <Columns time={time} title={title} kind={kind}>{more}</Columns>
     : size === 'elder' ? (

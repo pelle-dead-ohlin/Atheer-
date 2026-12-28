@@ -2,14 +2,13 @@ import { ReactNode, useState } from 'react';
 import { Bell, Heart, MapPin, Mic, Pencil } from 'lucide-react';
 import { useDeviceAlerts } from '../hooks/useDeviceAlerts';
 import { useReminderAlarm } from '../hooks/useReminderAlarm';
-import { isSelfLog, ReminderView, todayProgress } from '../lib/care';
+import { isSelfLog, ReminderView, todayProgress, words } from '../lib/care';
 import { useLanguage } from '../lib/language';
 import { clockTime, isToday, when } from '../lib/when';
 import { WORDS } from '../lib/words';
-import { MyAlert } from './EmergencyPanel';
+import { Coming, MyAlert } from './EmergencyPanel';
 import { BottomBar, Header, Trio, useWide } from './Frame';
 import { HomeProps } from './Home';
-import { words } from './Notes';
 import { amberCard, NowCard } from './ReminderAlerts';
 import { isComing, Row } from './Schedule';
 import { AddButton, box, Button, Card, Heading, Said, Switch, TextButton } from './ui';
@@ -32,7 +31,7 @@ function Today({ home, waiting }: { home: HomeProps; waiting: ReminderView[] }) 
         <AddButton label={w.add} onClick={actions.add} className="size-13 bg-olive text-on-olive" />
       </Heading>
       {total > 0 && (
-        <p className="flex min-h-[46px] items-center gap-4 t-19 text-soft">
+        <p className="flex min-h-[46px] flex-wrap items-center gap-x-4 t-19 text-soft">
           {w.count(done, total)}
           {done > 0 && !editing && <TextButton className="t-18" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? w.hide : w.show}</TextButton>}
         </p>
@@ -46,16 +45,16 @@ function Today({ home, waiting }: { home: HomeProps; waiting: ReminderView[] }) 
 
 function Feeling({ home }: { home: HomeProps }) {
   const { w, lang } = useLanguage();
-  const last = home.logs.find(isSelfLog), quiet = { tone: 'quiet', size: 'large', className: 'min-w-min flex-1 px-2.5!' } as const;
+  const last = home.logs.find(log => isSelfLog(log) && (log.data?.transcript || !log.data?.line)), quiet = { tone: 'quiet', size: 'large', className: 'min-w-min flex-1 px-2.5!' } as const;
   return (
     <Card className="px-4.5 pt-5 pb-2.5">
-      <div aria-hidden className="mx-auto mb-2.5 grid size-37 place-items-center rounded-full border border-line">
+      <div aria-hidden className="mx-auto mb-2.5 grid size-[min(9.25rem,50vw)] place-items-center rounded-full border border-line">
         <span className="grid size-[110px] place-items-center rounded-full bg-well"><span className="grid size-12 place-items-center rounded-[14px] bg-olive text-on-olive"><Heart className="size-[25px]" /></span></span>
       </div>
       <h2 className="text-center serif-29 text-balance text-mark slanted">{w.feel}</h2>
       <div className="my-4.5 flex flex-wrap gap-3">
         <Button icon={Mic} {...quiet} onClick={home.talk}>{w.sayIt}</Button>
-        <Button icon={Pencil} {...quiet} onClick={() => home.open('note')}>{w.writeIt}</Button>
+        <Button icon={Pencil} {...quiet} onClick={() => home.open('write')}>{w.writeIt}</Button>
       </div>
       {last ? (
         <>
@@ -83,12 +82,14 @@ export default function ElderHome({ home, waiting, alarm, deviceAlerts, onHelp }
 
   const day = (
     <>
-      {mine.map(a => <MyAlert key={a.id}>{w.myAlertText(when(a.timestamp, now, lang))}</MyAlert>)}
+      {mine.map(a => (
+        <MyAlert key={a.id} coming={<Coming alert={a} people={home.people} className="mt-2.5 t-22" />}>{w.myAlertText(when(a.timestamp, now, lang))}</MyAlert>
+      ))}
       {waiting.length > 0 && <section className={amberCard}><NowCard waiting={waiting} alarm={alarm} me={profile.displayName} actions={home.actions} /></section>}
       {!(deviceAlerts.enabled && deviceAlerts.soundOn) && (
-        <button type="button" onClick={deviceAlerts.enable} className={`${box} flex w-full items-center gap-4 p-4.5 text-start`}>
-          <span className="grid size-[54px] shrink-0 place-items-center rounded-full bg-olive text-on-olive"><Bell aria-hidden className="size-6.5" /></span>
-          <span>
+        <button type="button" onClick={deviceAlerts.enable} className={`${box} flex w-full flex-wrap items-center gap-x-4 gap-y-2 p-4.5 text-start`}>
+          <span className="grid size-[54px] shrink-0 place-items-center rounded-full bg-olive text-on-olive"><Bell aria-hidden className="size-1/2" /></span>
+          <span className="min-w-min flex-1">
             <span className="block t-21 snug font-semibold">{deviceAlerts.enabled ? w.soundBack : w.remindersOn}</span>{' '}
             <span className="block t-18 snug text-soft">{deviceAlerts.enabled ? w.soundBackText : w.remindersOnText}</span>
           </span>
@@ -101,8 +102,8 @@ export default function ElderHome({ home, waiting, alarm, deviceAlerts, onHelp }
     <>
       <Feeling home={home} />
       <Card className="px-4.5 py-4">
-        <div className="flex items-center justify-between gap-3.5">
-          <div className="flex gap-[13px]">
+        <div className="flex flex-wrap items-center justify-end gap-3.5">
+          <div className="flex min-w-min flex-[1_1_11rem] gap-[13px]">
             <MapPin aria-hidden className={`mt-0.5 size-[27px] shrink-0 ${location.isActive ? 'text-live' : 'text-soft'}`} />
             <p className="t-20 snug"><span className="font-semibold">{w.share}</span><br /><span className="t-18 text-soft">{location.isActive ? w.on : w.off}. {location.isActive ? w.shareOn : w.shareOff}</span></p>
           </div>

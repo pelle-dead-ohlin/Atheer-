@@ -8,6 +8,9 @@ import { CloseButton, useModal } from './ui';
 
 export const column = 'mx-auto w-full max-w-140 px-5';
 
+/** Not a touch screen, where a field that is in use brings the keyboard up over half of what there is to read */
+export const hasMouse = () => matchMedia('(pointer: fine)').matches;
+
 const computer = matchMedia('(min-width: 64rem)'); // like lg: in the styles
 /** Whether there is room for things side by side, at the text size the browser is set to */
 export const useWide = () => useSyncExternalStore(
@@ -73,7 +76,7 @@ export function Header({ children, end, wide = false }: { children?: ReactNode; 
 export function PlainHeader() {
   const { w, setLang } = useLanguage();
   return (
-    <header className={`${column} flex items-center justify-between gap-3 py-4`}>
+    <header className={`${column} flex flex-wrap items-center justify-between gap-3 py-4`}>
       <button type="button" lang={w.otherLang} onClick={() => setLang(w.otherLang)} className="inline-flex min-h-[46px] items-center gap-2.5 rounded-full border-[1.5px] border-edge bg-card px-4.5 t-17 font-semibold">
         <Languages aria-hidden className="size-5 text-mark" />
         {w.other}
@@ -150,8 +153,8 @@ export function Panel({ title, onClose, urgent, foot, full = false, children }: 
       className={`h-dvh max-h-none w-full max-w-none flex-col bg-ground text-ink open:flex ${full ? '' : 'lg:ms-auto lg:w-125 lg:border-s lg:border-line lg:shadow-lifted'}`}
     >
       <div className="shrink-0 border-b border-line">
-        <div className={`${inner} flex min-h-[78px] items-center justify-between gap-3.5 py-3`}>
-          <h1 id={id} className="min-w-0 serif-27">{title}</h1>
+        <div className={`${inner} flex min-h-[78px] flex-wrap items-center justify-between gap-x-3.5 gap-y-1 py-3`}>
+          <h1 id={id} className="min-w-min flex-1 serif-27">{title}</h1>
           <CloseButton onClick={onClose} />
         </div>
       </div>

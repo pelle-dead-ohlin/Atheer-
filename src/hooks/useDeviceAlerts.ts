@@ -4,6 +4,9 @@ import { recall, remember } from '../lib/store';
 
 const KEY = 'atheer_alerts_on';
 
+/** Whether this browser may show notifications. `default`: it has not been answered yet. */
+const allowed = (): NotificationPermission => ('Notification' in window ? Notification.permission : 'denied');
+
 /** Current time, refreshed often enough for reminders to go off on time. */
 export function useNow(everyMs = 15000) {
   const [now, setNow] = useState(() => new Date());
@@ -25,6 +28,7 @@ export function useNow(everyMs = 15000) {
  */
 export function useDeviceAlerts(keepAwake: boolean) {
   const [enabled, setEnabled] = useState(() => recall(KEY) === '1');
+  const [permission, setPermission] = useState(allowed);
 
   // Sound needs one tap after every page load, and phones can suspend it in the background
   const [soundOn, setSoundOn] = useState(false);
@@ -74,9 +78,10 @@ export function useDeviceAlerts(keepAwake: boolean) {
     } catch (err) {
       console.warn('Notifications unavailable:', err);
     }
+    setPermission(allowed());
     setSoundOn(await sound);
     chime();
   };
 
-  return { enabled, soundOn, enable };
+  return { enabled, soundOn, permission, enable };
 }

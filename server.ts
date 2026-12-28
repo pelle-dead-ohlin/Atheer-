@@ -1,19 +1,23 @@
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI, Modality } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import firebaseConfig from "./firebase-applet-config.json";
+import { agentRoute } from "./server/agent";
 import { limitPerUser, requireUser } from "./server/auth";
+import { wake } from "./server/gemini";
+import { medicineRoute } from "./server/medicine";
+import { pushRoutes } from "./server/push";
+import { canSay, speech, voiceRoute } from "./server/voice";
+import { weekRoute } from "./server/week";
 
 dotenv.config();
 
 const app = express();
 const PORT = 3000;
-// The page on GitHub Pages sends its AI requests to this server
+// The page on GitHub Pages sends its requests to this server
 const PAGES_ORIGIN = "https://pelle-dead-ohlin.github.io";
-
-app.use(express.json());
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -24,7 +28,7 @@ const ai = new GoogleGenAI({
   }
 });
 
-app.use("/api/gemini", (req, res, next) => {
+app.use("/api", (req, res, next) => {
   res.vary("Origin");
   if (req.headers.origin === PAGES_ORIGIN) {
     res.set({
@@ -38,12 +42,26 @@ app.use("/api/gemini", (req, res, next) => {
   next();
 });
 
-// API Routes. Only signed-in users may spend the Gemini quota.
-app.use("/api/gemini", requireUser(firebaseConfig.projectId), limitPerUser(20, 300));
+// API Routes. Only signed-in users may spend the Gemini quota. One question to the agent takes up to four requests.
+app.use("/api/gemini", requireUser(firebaseConfig.projectId), limitPerUser(40, 600));
+
+app.use("/api/push", requireUser(firebaseConfig.projectId), limitPerUser(60, 1000));
+
+// Read only after it is clear who is asking. A photo needs more room than a whole conversation.
+app.use("/api/gemini/medicine", express.json({ limit: "4mb" }));
+app.use(express.json({ limit: "300kb" }));
+app.use("/api/gemini", wake);
+
+app.use("/api/push", pushRoutes(process.env.GEMINI_API_KEY));
+app.post("/api/gemini/agent", agentRoute(ai));
+app.post("/api/gemini/medicine", medicineRoute(ai));
+app.post("/api/gemini/week", weekRoute(ai));
+app.post("/api/gemini/voice", voiceRoute(ai));
 
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_CONTEXT_CHARS = 20000;
 
+// Only answers, and does nothing. Pages from before the agent, which can stay open for days, still ask here.
 app.post("/api/gemini/chat", async (req, res) => {
   const { message, context } = req.body;
   if (typeof message !== "string" || !message.trim() || message.length > MAX_MESSAGE_CHARS) {
@@ -85,26 +103,12 @@ app.post("/api/gemini/chat", async (req, res) => {
   }
 });
 
+// The voice as a whole, for pages from before it came in pieces
 app.post("/api/gemini/tts", async (req, res) => {
   const { text } = req.body;
-  if (typeof text !== "string" || !text.trim() || text.length > MAX_MESSAGE_CHARS * 2) {
-    return res.status(400).json({ error: "Text is missing or too long" });
-  }
+  if (!canSay(text)) return res.status(400).json({ error: "Text is missing or too long" });
   try {
-    const voiceName = 'Zephyr'; // Zephyr is versatile
-
-    const response = await ai.models.generateContent({
-      model: "gemini-3.8-flash-tts",
-      contents: [{ parts: [{ text }] }],
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName },
-          },
-        },
-      },
-    });
+    const response = await ai.models.generateContent(speech(text));
 
     const part = response.candidates?.[0]?.content?.parts?.[0];
     const base64Audio = part?.inlineData?.data;

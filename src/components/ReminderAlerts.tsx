@@ -19,7 +19,7 @@ export function NowCard({ waiting, alarm, me, actions, titleId }: { waiting: Rem
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <ReminderTime r={r} className="t-38 text-amber" />
-        <KindPill type={r.type} className="t-19" />
+        <KindPill type={r.type} className="tag-19" />
       </div>
       <h2 id={titleId} className="mt-2.5 serif-33"><Said>{r.title}</Said></h2>
       {r.state === 'missed' && <p className="mt-1 t-20 font-semibold text-amber">{w.notMarked}</p>}

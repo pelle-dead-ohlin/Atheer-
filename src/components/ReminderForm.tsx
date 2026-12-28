@@ -1,13 +1,16 @@
 import { FormEvent, useState } from 'react';
 import { NewReminder } from '../lib/actions';
 import { useLanguage } from '../lib/language';
+import { PhotoButton } from './PhotoReminders';
 import { Button, Choices, Dialog, field, KIND_ICONS } from './ui';
 
 /** `today` is the date where the reminder will ring. `forName` is left out when people add one for themselves. */
-export default function ReminderForm({ today, forName, onAdd, onClose }: {
+export default function ReminderForm({ today, forName, onAdd, onPhoto, onClose }: {
   today: string;
   forName?: string;
   onAdd: (r: NewReminder) => Promise<unknown>;
+  /** A photo to read the medicines from. Left out for the person being cared for: someone in the family has to check them. */
+  onPhoto?: (photo: File) => void;
   onClose: () => void;
 }) {
   const { w } = useLanguage();
@@ -30,6 +33,12 @@ export default function ReminderForm({ today, forName, onAdd, onClose }: {
   const label = 'mb-2 block t-17 font-semibold';
   return (
     <Dialog title={forName ? w.newReminderFor(forName) : w.newReminder} onClose={onClose}>
+      {onPhoto && (
+        <div className="mt-4 border-b border-rule pb-4.5">
+          <PhotoButton tone="quiet" className="w-full" onPhoto={onPhoto}>{w.photo.fromPhoto}</PhotoButton>
+          <p className="mt-2 t-16 snug text-soft">{w.photo.fromPhotoText}</p>
+        </div>
+      )}
       <form onSubmit={submit} className="mt-4 flex flex-col gap-5">
         <label>
           <span className={label}>{w.what}</span>
