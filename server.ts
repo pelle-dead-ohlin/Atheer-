@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 import firebaseConfig from "./firebase-applet-config.json";
 import { agentRoute } from "./server/agent";
 import { limitPerUser, requireUser } from "./server/auth";
+import { medicineRoute } from "./server/medicine";
 import { pushRoutes } from "./server/push";
 import { weekRoute } from "./server/week";
 
@@ -15,8 +16,6 @@ const app = express();
 const PORT = 3000;
 // The page on GitHub Pages sends its requests to this server
 const PAGES_ORIGIN = "https://pelle-dead-ohlin.github.io";
-
-app.use(express.json({ limit: "300kb" })); // a whole conversation
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -44,9 +43,15 @@ app.use("/api", (req, res, next) => {
 // API Routes. Only signed-in users may spend the Gemini quota. One question to the agent takes up to four requests.
 app.use("/api/gemini", requireUser(firebaseConfig.projectId), limitPerUser(40, 600));
 
-app.use("/api/push", requireUser(firebaseConfig.projectId), limitPerUser(60, 1000), pushRoutes(process.env.GEMINI_API_KEY));
+app.use("/api/push", requireUser(firebaseConfig.projectId), limitPerUser(60, 1000));
 
+// Read only after it is clear who is asking. A photo needs more room than a whole conversation.
+app.use("/api/gemini/medicine", express.json({ limit: "4mb" }));
+app.use(express.json({ limit: "300kb" }));
+
+app.use("/api/push", pushRoutes(process.env.GEMINI_API_KEY));
 app.post("/api/gemini/agent", agentRoute(ai));
+app.post("/api/gemini/medicine", medicineRoute(ai));
 app.post("/api/gemini/week", weekRoute(ai));
 
 const MAX_MESSAGE_CHARS = 2000;

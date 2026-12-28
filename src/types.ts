@@ -48,6 +48,7 @@ export interface Reminder {
   asks?: boolean; // Atheer asks how they are at this time, instead of reminding them of something
   repeat?: 'daily' | 'once'; // missing means daily
   date?: string; // yyyy-MM-dd, for one-off reminders
+  ends?: string; // yyyy-MM-dd, the last day of a daily one. Missing if it goes on
   lastCompletedDate?: string; // yyyy-MM-dd
   completedAt?: string;
   completedByName?: string;

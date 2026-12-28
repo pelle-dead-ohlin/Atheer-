@@ -44,7 +44,7 @@ export type ReminderState =
   | 'upcoming'  // later today
   | 'scheduled' // one-off on a future day
   | 'skipped'   // daily, but added today after its time: starts tomorrow
-  | 'past';     // one-off on an earlier day
+  | 'past';     // one-off on an earlier day, or daily and its last day is over
 
 export interface ReminderView extends Reminder {
   state: ReminderState;
@@ -81,15 +81,18 @@ export function viewReminder(r: Reminder, clock: CareClock, timeZone?: string): 
     return minutes(added.date, added.time) > minutes(day, r.time);
   };
 
+  const over = (day: string) => !!r.ends && day > r.ends;
+
   // Saved without a time: stays on the list but never goes off
-  if (!/^\d\d:\d\d$/.test(r.time || '')) return view(today, doneFor(today) ? 'done' : 'upcoming');
+  if (!/^\d\d:\d\d$/.test(r.time || '')) return view(today, over(today) ? 'past' : doneFor(today) ? 'done' : 'upcoming');
 
   // Just after midnight, last night's reminder can still be waiting. Marking it done
   // must count for yesterday, or tonight's would never go off.
   const yesterday = addDays(today, -1);
-  if (lateBy(yesterday) < LATE_MINUTES && !doneFor(yesterday) && !addedAfter(yesterday)) {
+  if (lateBy(yesterday) < LATE_MINUTES && !doneFor(yesterday) && !addedAfter(yesterday) && !over(yesterday)) {
     return view(yesterday, 'due');
   }
+  if (over(today)) return view(r.ends!, 'past');
 
   if (doneFor(today)) return view(today, 'done');
   const late = lateBy(today);

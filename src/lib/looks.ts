@@ -15,8 +15,8 @@ const there = (iso: string, timeZone?: string) => {
 };
 
 export const schedule = (reminders: ReminderView[]) => ({
-  reminders: reminders.slice(0, 40).map(({ id, title, type, time, date, state, asks }) =>
-    ({ id, title, kind: type, time, ...(date ? { date } : {}), state, ...(asks ? { atheer_asks: true } : {}) })),
+  reminders: reminders.slice(0, 40).map(({ id, title, type, time, date, ends, state, asks }) =>
+    ({ id, title, kind: type, time, ...(date ? { date } : {}), ...(ends ? { last_day: ends } : {}), state, ...(asks ? { atheer_asks: true } : {}) })),
 });
 
 export const notes = (logs: HealthLog[], timeZone?: string, most = 10) => ({

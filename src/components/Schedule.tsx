@@ -76,7 +76,8 @@ export function Row({ r, size, me, actions, editing = false, className = '' }: {
   const kind = by || <KindPill type={r.type} className={s.kind} />;
   const more = r.state === 'missed' ? <p className="mt-0.5 t-17 snug font-semibold text-amber">{w.notMarked}</p>
     : r.state === 'scheduled' ? <p className="mt-0.5 t-17 snug">{dayName(r.day, lang)}</p>
-    : r.state === 'skipped' ? <p className="mt-0.5 t-17 snug">{w.tomorrow}</p> : null;
+    : r.state === 'skipped' ? <p className="mt-0.5 t-17 snug">{w.tomorrow}</p>
+    : r.ends && open ? <p className="mt-0.5 t-16 snug text-soft">{w.until(dayName(r.ends, lang))}</p> : null;
 
   const words = size === 'wide' ? <Columns time={time} title={title} kind={kind}>{more}</Columns>
     : size === 'elder' ? (

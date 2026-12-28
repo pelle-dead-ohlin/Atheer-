@@ -111,6 +111,7 @@ test('no suggestion without enough to go by', () => {
   none('the time was changed since', { time: '09:00', history: often(...late) });
   none('for one day only', { repeat: 'once', date: day(1), history: often(...late) });
   none('not a medicine', { type: 'appointment', history: often(...late) });
+  none('the course is over', { ends: day(1), history: often(...late) });
   none('no longer in the schedule', { removedOn: day(1), history: often(...late) });
   none('that would be the next day', { time: '23:30', history: Object.assign({}, ...late.map((_, i) => ({ [day(i + 1)]: { at: new Date(`${day(i)}T00:20:00+04:00`).toISOString(), by: 'Fatima', own: true, time: '23:30' } }))) });
 });

@@ -55,7 +55,7 @@ function stateOn(day: string, r: Reminder, zone?: string): DoseState {
 
   // Reminders from before there was a history start with the first time they were marked
   const starts = r.starts || Object.keys(r.history || {}).sort()[0];
-  const planned = starts && day >= starts && (r.repeat !== 'once' || day === r.date) && (!r.removedOn || day < r.removedOn);
+  const planned = starts && day >= starts && (r.repeat !== 'once' || day === r.date) && (!r.removedOn || day < r.removedOn) && (!r.ends || day <= r.ends);
   return planned ? 'missed' : 'none';
 }
 
@@ -99,7 +99,7 @@ const QUIET_DAYS = 30; // after someone has decided against it
 
 /** For a medicine that is often late: the time at which they really take it. The family decides, never Atheer. */
 export function betterTime(r: Reminder, today: string, zone?: string): string | undefined {
-  if (r.type !== 'medication' || r.repeat === 'once' || r.removedOn) return undefined;
+  if (r.type !== 'medication' || r.repeat === 'once' || r.removedOn || (r.ends && r.ends < today)) return undefined;
   if (r.keptOn && r.keptOn > addDays(today, -QUIET_DAYS)) return undefined;
 
   const own = Object.entries(r.history || {}).filter(([day, mark]) => day >= addDays(today, -LOOK_BACK) && mark.own && mark.time && mark.time === r.time);

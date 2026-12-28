@@ -137,25 +137,35 @@ export async function callsSince(familyId: string, elderlyId: string, since: Dat
 
 // ---- Reminders ---------------------------------------------------------------------
 
-export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type' | 'asks'> & { repeat: 'daily' | 'once'; date?: string };
+export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type' | 'asks' | 'ends'> & { repeat: 'daily' | 'once'; date?: string };
 
 const reminder = (familyId: string, id: string) => doc(db, 'families', familyId, 'reminders', id);
 
 /** `clock`: the day and the time where they live */
+const newReminder = (elderlyId: string, r: NewReminder, clock: CareClock) => ({
+  elderlyId,
+  title: r.title.trim(),
+  time: r.time,
+  type: r.type,
+  repeat: r.repeat,
+  ...(r.repeat === 'once' ? { date: r.date } : {}),
+  ...(r.asks ? { asks: true } : {}),
+  ...(r.ends ? { ends: r.ends } : {}),
+  starts: r.repeat === 'once' ? r.date : firstDay(r.time, clock),
+  status: 'pending',
+  voiceNotice: true,
+  timestamp: new Date().toISOString(),
+});
+
 export const addReminder = (familyId: string, elderlyId: string, r: NewReminder, clock: CareClock) =>
-  addDoc(collection(db, 'families', familyId, 'reminders'), {
-    elderlyId,
-    title: r.title.trim(),
-    time: r.time,
-    type: r.type,
-    repeat: r.repeat,
-    ...(r.repeat === 'once' ? { date: r.date } : {}),
-    ...(r.asks ? { asks: true } : {}),
-    starts: r.repeat === 'once' ? r.date : firstDay(r.time, clock),
-    status: 'pending',
-    voiceNotice: true,
-    timestamp: new Date().toISOString(),
-  });
+  addDoc(collection(db, 'families', familyId, 'reminders'), newReminder(elderlyId, r, clock));
+
+/** All of them, or none */
+export function addReminders(familyId: string, elderlyId: string, reminders: NewReminder[], clock: CareClock) {
+  const batch = writeBatch(db);
+  for (const r of reminders) batch.set(doc(collection(db, 'families', familyId, 'reminders')), newReminder(elderlyId, r, clock));
+  return batch.commit();
+}
 
 /** Marks it as done for `r.day`, which just after midnight can be yesterday. Every mark is kept. */
 export function completeReminder(profile: UserProfile, r: ReminderView) {

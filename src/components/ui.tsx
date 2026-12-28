@@ -198,8 +198,12 @@ export function useModal(onClose: () => void) {
   }, []);
   return {
     ref,
-    // Escape, or the back button on Android
-    onCancel: (e: SyntheticEvent) => { e.preventDefault(); onClose(); },
+    // Escape, or the back button on Android. Choosing no photo after all says "cancel" too, and that is not for the window.
+    onCancel: (e: SyntheticEvent) => {
+      if (e.target !== e.currentTarget) return;
+      e.preventDefault();
+      onClose();
+    },
     // Browsers may close it without asking first
     onClose: (e: SyntheticEvent<HTMLDialogElement>) => { if (e.currentTarget.isConnected && !e.currentTarget.open) onClose(); },
   };

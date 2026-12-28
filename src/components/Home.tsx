@@ -9,7 +9,7 @@ import { useReminderAlarm } from '../hooks/useReminderAlarm';
 import { useVoice } from '../hooks/useVoice';
 import { useWeek, WeekView } from '../hooks/useWeek';
 import {
-  addHealthLog, addReminder, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteHealthLog, deleteReminder, EMERGENCY_CALLS, keepTime, moveCheckIn,
+  addHealthLog, addReminder, addReminders, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteHealthLog, deleteReminder, EMERGENCY_CALLS, keepTime, moveCheckIn,
   moveReminder, removeReminder, sendMessage, undoReminder,
 } from '../lib/actions';
 import { addDays, careClock, deviceTimeZone, needsSomeone, Person, ReminderView, viewReminders, whereEveryoneIs } from '../lib/care';
@@ -29,6 +29,7 @@ import { useFirebase } from './FirebaseProvider';
 import { Loading } from './Frame';
 import { MapPanel } from './MapCoordination';
 import { NoteForm, NotesPanel } from './Notes';
+import PhotoReminders from './PhotoReminders';
 import ReminderAlerts from './ReminderAlerts';
 import ReminderForm from './ReminderForm';
 import { ReminderActions } from './Schedule';
@@ -36,7 +37,7 @@ import { Initial } from './ui';
 import VoiceAssistant from './VoiceAssistant';
 import { WeekActions, WeekPanel } from './Week';
 
-type PanelName = 'chat' | 'talk' | 'write' | 'checkIn' | 'family' | 'map' | 'notes' | 'note' | 'add' | 'week';
+type PanelName = 'chat' | 'talk' | 'write' | 'checkIn' | 'family' | 'map' | 'notes' | 'note' | 'add' | 'photo' | 'week';
 
 /** What both home screens are drawn from */
 export interface HomeProps {
@@ -128,6 +129,9 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
     updateProfile({ preferences: { timeZone: deviceTimeZone() } })
       .catch(err => console.error('Could not save time zone:', err));
   }, [profile, isElderly]);
+
+  const [photo, setPhoto] = useState<File>();
+  const readPhoto = (one: File) => { setPhoto(one); open('photo'); };
 
   // ---- Asking for help ----------------------------------------------------------------------------
   const help = useHelpCall(profile, caredFor?.uid || profile.uid, members);
@@ -271,7 +275,13 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
         />
       )}
       {panel?.name === 'add' && caredFor && (
-        <ReminderForm today={clock.date} forName={isElderly ? undefined : caredFor.displayName} onAdd={r => addReminder(profile.familyId, caredFor.uid, r, clock)} onClose={close} />
+        <ReminderForm today={clock.date} forName={isElderly ? undefined : caredFor.displayName} onAdd={r => addReminder(profile.familyId, caredFor.uid, r, clock)} onPhoto={isElderly ? undefined : readPhoto} onClose={close} />
+      )}
+      {panel?.name === 'photo' && photo && caredFor && (
+        <PhotoReminders
+          {...shared} key={panel.openedAt} photo={photo} today={clock.date} onAnother={readPhoto} onByHand={() => open('add')}
+          onAdd={list => addReminders(profile.familyId, caredFor.uid, list, clock)}
+        />
       )}
       {panel?.name === 'note' && caredFor && <NoteForm onSave={addFamilyNote} onClose={close} />}
 

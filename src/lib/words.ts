@@ -166,7 +166,7 @@ const en = {
     alert: 'Asked the family for help',
     back: (what: string) => `Taken back: ${own(what)}`,
   },
-  everyDay: (time: string) => `every day at ${time}`, onDay: (day: string, time: string) => `${day} at ${time}`,
+  until: (day: string) => `until ${day}`, everyDay: (time: string) => `every day at ${time}`, onDay: (day: string, time: string) => `${day} at ${time}`,
   throughAtheer: 'through Atheer',
   // What it looked at for an answer
   lookedAt: (what: string) => `Looked at ${what}`,
@@ -184,6 +184,25 @@ const en = {
     quiet: (name: string) => `${own(name)} is there, but didn’t want to answer.`,
     from: (name: string) => `Check-in with ${own(name)}`,
     told: 'Your family has been told that you have not answered yet.',
+  },
+
+  // ---- Reminders from a photo
+  photo: {
+    fromPhoto: 'Read it from a photo', fromPhotoText: 'Of the box, the label or the prescription. You check it before anything is saved.',
+    title: 'From a photo', alt: 'Your photo', reading: 'Atheer is reading the photo…',
+    privacy: 'The photo goes to Google’s AI to be read. Atheer does not keep it.',
+    check: 'Check every line against the photo. Atheer can misread, and nothing is saved until you add it.',
+    nothing: 'Atheer found no medicine on this photo. Try again from closer, with more light.',
+    failed: 'Atheer can’t read photos right now. You can add the reminder by hand.',
+    unreadable: 'This photo can’t be opened here. Please try another one.',
+    another: 'Another photo', byHand: 'Add it by hand',
+    name: 'Medicine and dose', label: 'On the photo:', times: 'Every day at',
+    suggested: 'There are no times on the photo. These are a suggestion.',
+    notPrinted: 'The photo does not say how often. Add a time only if it is for every day.',
+    someDays: 'This is not for every day, so Atheer adds nothing for it. You can add it by hand for each day it is taken.',
+    whenNeeded: 'Only when needed, so there is nothing to remind of.',
+    addTime: 'Add a time', removeTime: (time: string) => `Remove ${time}`, lastDay: 'Last day', include: 'Add this medicine',
+    add: (n: number): string => (n === 1 ? 'Add 1 reminder' : `Add ${n} reminders`),
   },
 
   // ---- The last seven days
@@ -403,7 +422,7 @@ const ar: Words = {
     alert: 'طلب المساعدة من العائلة',
     back: what => `تم التراجع عن: ${own(what)}`,
   },
-  everyDay: time => `كل يوم الساعة ${time}`, onDay: (day, time) => `${day}، الساعة ${time}`,
+  until: day => `حتى ${day}`, everyDay: time => `كل يوم الساعة ${time}`, onDay: (day, time) => `${day}، الساعة ${time}`,
   throughAtheer: 'عبر أثير',
   lookedAt: what => `تم الاطلاع على ${what}`,
   look: { schedule: 'الجدول', notes: 'أحدث الملاحظات', week: 'الأيام السبعة الماضية', family: 'أسماء العائلة' },
@@ -419,6 +438,24 @@ const ar: Words = {
     quiet: name => `${own(name)} بالقرب من الجهاز، لكن دون إجابة.`,
     from: name => `الاطمئنان على ${own(name)}`,
     told: 'تم إبلاغ عائلتك بعدم وصول إجابة بعد.',
+  },
+
+  photo: {
+    fromPhoto: 'القراءة من صورة', fromPhotoText: 'صورة العلبة أو الملصق أو الوصفة. لا يُحفظ شيء قبل المراجعة.',
+    title: 'من صورة', alt: 'الصورة', reading: 'أثير يقرأ الصورة…',
+    privacy: 'تُرسل الصورة إلى الذكاء الاصطناعي من Google لقراءتها. أثير لا يحتفظ بها.',
+    check: 'يرجى مقارنة كل سطر بالصورة. قد يخطئ أثير في القراءة، ولا يُحفظ شيء قبل الإضافة.',
+    nothing: 'لم يجد أثير دواءً في هذه الصورة. يمكن المحاولة من مسافة أقرب وبإضاءة أفضل.',
+    failed: 'لا يمكن لأثير قراءة الصور الآن. يمكن إضافة التذكير يدويًا.',
+    unreadable: 'تعذر فتح هذه الصورة هنا. يرجى تجربة صورة أخرى.',
+    another: 'صورة أخرى', byHand: 'إضافة يدوية',
+    name: 'الدواء والجرعة', label: 'في الصورة:', times: 'كل يوم الساعة',
+    suggested: 'لا توجد أوقات في الصورة. هذه الأوقات اقتراح.',
+    notPrinted: 'لا تذكر الصورة عدد المرات. يضاف وقت فقط إذا كان الدواء يوميًا.',
+    someDays: 'هذا الدواء ليس يوميًا، لذلك لا يضيف أثير شيئًا له. يمكن إضافته يدويًا لكل يوم يؤخذ فيه.',
+    whenNeeded: 'عند الحاجة فقط، لذلك لا يوجد تذكير.',
+    addTime: 'إضافة وقت', removeTime: time => `إزالة ${time}`, lastDay: 'آخر يوم', include: 'إضافة هذا الدواء',
+    add: n => (n === 1 ? 'إضافة تذكير واحد' : n === 2 ? 'إضافة تذكيرين' : `إضافة ${n} ${n > 2 && n < 11 ? 'تذكيرات' : 'تذكيرًا'}`),
   },
 
   week: {
