@@ -38,7 +38,7 @@ test('adds a reminder for every day', async () => {
 
 test('says so when a daily reminder only starts tomorrow', async () => {
   const { call, done } = family();
-  assert.deepEqual(await call('add_reminder', { title: 'Tablet', time: '08:00', kind: 'medication', repeat: 'daily' }), { ok: true, action_id: '1', first_day: 'tomorrow' });
+  assert.deepEqual(await call('add_reminder', { title: 'Tablet', time: '08:00', kind: 'medication', repeat: 'daily' }), { ok: true, action_id: '1', first_day: 'tomorrow', tell: 'Today that time has already passed, so the first time is tomorrow. Say so.' });
   assert.deepEqual(done[0].deed, { kind: 'reminder', title: 'Tablet', time: '08:00', repeat: 'daily', day: '2026-12-29' });
 });
 

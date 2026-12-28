@@ -1,3 +1,4 @@
+import type { RequestHandler } from "express";
 import type { GenerateContentParameters, GenerateContentResponse, GoogleGenAI } from "@google/genai";
 
 export type Gemini = Pick<GoogleGenAI, "models">;
@@ -37,3 +38,9 @@ export function readJson(answer: GenerateContentResponse): any {
     return undefined;
   }
 }
+
+/**
+ * This server sleeps when nobody has asked anything for a while, and takes seconds to start. The page wakes it as soon
+ * as someone opens the conversation, and by the time they have said something it is ready.
+ */
+export const wake: RequestHandler = (req, res, next) => (req.body?.wake === true ? res.sendStatus(204) : next());

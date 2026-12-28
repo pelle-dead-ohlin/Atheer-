@@ -96,3 +96,41 @@ test('does not go on forever', async () => {
   await assert.rejects(converse({ question: 'Hello', before: [], ask, act: async () => { done++; return { ok: true }; } }), /too many/i);
   assert.ok(done <= 6, `it did ${done} things`);
 });
+
+// ---- Words that come along with an action
+
+const both = (text: string, ...names: string[]): Content => ({ role: 'model', parts: [{ text }, ...names.map(name => ({ functionCall: { name, args: {} } }))] });
+const once = async (turn: Content, outcome: object | Error) => {
+  const { ask, given } = model(turn, says('Second thoughts.'));
+  const result = await converse({ question: 'I took my tablet', before: [], ask, act: async () => { if (outcome instanceof Error) throw outcome; return { ...outcome }; } });
+  return { ...result, trips: given.length };
+};
+
+test('words that come with an action are the answer once it has worked, without asking again', async () => {
+  const { text, contents, trips } = await once(both('Well done, I marked it.', 'mark_done'), { ok: true, action_id: '1' });
+  assert.equal(text, 'Well done, I marked it.');
+  assert.equal(trips, 1);
+  assert.deepEqual(contents.map(c => c.role), ['user', 'model', 'user', 'model'], 'so that the next question can follow');
+  assert.deepEqual(contents[1], both('Well done, I marked it.', 'mark_done'), 'its own turn stays as it came');
+  assert.deepEqual(contents[3], says('Well done, I marked it.'));
+});
+
+test('but it is never said that something is done when it is not', async t => {
+  t.mock.method(console, 'error', () => {});
+  for (const outcome of [{ ok: false, error: 'That day does not exist.' }, {}, new Error('no connection')]) {
+    const { text, trips } = await once(both('I marked it.', 'mark_done'), outcome);
+    assert.equal(text, 'Second thoughts.');
+    assert.equal(trips, 2);
+  }
+});
+
+test('nor when it first had to look, or when there is something it could not know', async () => {
+  assert.equal((await once(both('Let me see.', 'read_schedule'), { ok: true, reminders: [] })).trips, 2);
+  assert.equal((await once(both('Let me see.', 'mark_done', 'read_schedule'), { ok: true })).trips, 2);
+  assert.equal((await once(both('Every day at eight, from today.', 'add_reminder'), { ok: true, tell: 'It starts tomorrow.' })).trips, 2);
+});
+
+test('its thoughts are not an answer', async () => {
+  const turn: Content = { role: 'model', parts: [{ text: 'They took it, so mark it.', thought: true }, { functionCall: { name: 'mark_done', args: {} } }] };
+  assert.equal((await once(turn, { ok: true })).text, 'Second thoughts.');
+});

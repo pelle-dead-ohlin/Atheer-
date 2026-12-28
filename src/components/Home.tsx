@@ -12,6 +12,7 @@ import {
   addHealthLog, addReminder, addReminders, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteHealthLog, deleteReminder, EMERGENCY_CALLS, keepTime, moveCheckIn,
   moveReminder, removeReminder, sendMessage, undoReminder,
 } from '../lib/actions';
+import { wakeServer } from '../lib/api';
 import { addDays, careClock, deviceTimeZone, needsSomeone, Person, ReminderView, viewReminders, whereEveryoneIs } from '../lib/care';
 import { weekOf } from '../lib/doses';
 import { useLanguage } from '../lib/language';
@@ -93,7 +94,10 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   const logs = theirLogs.filter(l => l.type !== 'weekly');
   const people = whereEveryoneIs(isElderly && !members.length ? [profile] : members, location.liveLocations, alerts, now, profile.uid);
 
-  const open = (name: PanelName) => setPanel({ name, openedAt: Date.now() });
+  const open = (name: PanelName) => {
+    if (name === 'talk' || name === 'write') wakeServer();
+    setPanel({ name, openedAt: Date.now() });
+  };
   const close = () => setPanel(null);
 
   // ---- Reminders --------------------------------------------------------------------------------

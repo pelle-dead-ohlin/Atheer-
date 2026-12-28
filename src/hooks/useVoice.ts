@@ -3,14 +3,16 @@ import type { Content } from '@google/genai';
 import { collection, doc, setDoc } from 'firebase/firestore';
 import { db } from '../components/FirebaseProvider';
 import { converse } from '../lib/agent';
-import { postAsUser } from '../lib/api';
+import { postAsUser, streamAsUser } from '../lib/api';
 import { CUE, Line } from '../lib/checkin';
+import { foresee } from '../lib/foresee';
 import { useLanguage } from '../lib/language';
 import { speak, speaker } from '../lib/notify';
+import { play } from '../lib/sound';
 import { act, Done, Hands, Look, Undo } from '../lib/tools';
 import { watchOver } from '../lib/urgent';
 import { WORDS } from '../lib/words';
-import { UserProfile } from '../types';
+import { UserProfile, UserRole } from '../types';
 
 export type TalkState = 'ready' | 'waiting' | 'listening' | 'thinking';
 /** The words for each are in lib/words.ts. `kept`: no answer, but what was said has been saved for the family. */
@@ -18,21 +20,16 @@ export type TalkProblem = 'noSpeech' | 'blocked' | 'offline' | 'failed' | 'unsup
 
 const PROBLEMS: Record<string, TalkProblem> = { 'no-speech': 'noSpeech', 'not-allowed': 'blocked', 'service-not-allowed': 'blocked', network: 'offline' };
 
-/** The sound of an answer: plain 16-bit samples or a normal audio file. */
-async function decode(player: AudioContext, audio: string, mimeType = ''): Promise<AudioBuffer> {
-  const bytes = Uint8Array.from(atob(audio), c => c.charCodeAt(0));
-  const samples = (rate: number) => {
-    const data = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
-    const sound = player.createBuffer(1, data.length, rate);
-    sound.getChannelData(0).set(Float32Array.from(data, n => n / 32768));
-    return sound;
-  };
-  if (mimeType.includes('pcm')) return samples(Number(mimeType.match(/rate=(\d+)/)?.[1]) || 24000);
+/** Atheer's voice saying this, while it is still being made */
+async function voiceOf(text: string, signal: AbortSignal): Promise<Response> {
   try {
-    return await player.decodeAudioData(bytes.buffer.slice(0));
-  } catch (err) {
-    console.error('Not a known audio file, trying plain samples:', err);
-    return samples(24000);
+    return await streamAsUser('/api/gemini/voice', { text }, signal);
+  } catch (err: any) {
+    if (err.status !== 404) throw err;
+    // The page is newer than the server, which only gives it as a whole
+    const { audio, mimeType } = await postAsUser<{ audio?: string; mimeType?: string }>('/api/gemini/tts', { text });
+    if (!audio) throw new Error('No audio in reply');
+    return new Response(Uint8Array.from(atob(audio), c => c.charCodeAt(0)), { headers: { 'Content-Type': mimeType || 'audio/wav' } });
   }
 }
 
@@ -97,7 +94,7 @@ export function useVoice(options: Options) {
   const turn = useRef(0);
   const recognition = useRef<any>(null);
   const microphone = useRef<MediaStream | null>(null);
-  const playing = useRef<AudioBufferSourceNode | null>(null);
+  const speaking = useRef<AbortController | null>(null); // aborting it makes Atheer silent
 
   const closeMicrophone = () => {
     microphone.current?.getTracks().forEach(track => track.stop());
@@ -109,41 +106,36 @@ export function useVoice(options: Options) {
     try { recognition.current?.abort(); } catch { /* it had already ended */ }
     recognition.current = null;
     closeMicrophone();
-    try { playing.current?.stop(); } catch { /* it had already ended */ }
-    playing.current = null;
+    speaking.current?.abort();
     window.speechSynthesis?.cancel();
   };
   useEffect(() => hush, []);
 
-  /** Resolves when it has been said */
+  /** Starts with the first words, while the rest is still being made. Resolves when all of it has been said. */
   const say = async (text: string, current: () => boolean) => {
+    const { signal } = speaking.current = new AbortController();
     try {
-      const { audio, mimeType } = await postAsUser<{ audio?: string; mimeType?: string }>('/api/gemini/tts', { text });
-      if (!audio) throw new Error('No audio in reply');
-      const out = speaker(), sound = await decode(out, audio, mimeType);
-      if (!current()) return;
-      const source = out.createBufferSource();
-      source.buffer = sound;
-      source.connect(out.destination);
-      const ended = new Promise(resolve => { source.onended = resolve; });
-      source.start();
-      playing.current = source;
-      await Promise.race([ended, wait(sound.duration * 1000 + 1000, null)]); // it never ends while the sound is switched off
+      await play(speaker(), await voiceOf(text, signal), signal);
     } catch (err) {
+      if (!current()) return;
       console.error('No voice from the server, using the device’s own:', err);
-      if (current()) await speak(text);
+      await speak(text);
     }
   };
 
   const language = voiceLang === 'ar' ? 'ar-SA' : 'en-US';
-  /** One turn of the AI, with only what it starts with */
-  const model = (more: object = {}) => async (contents: Content[]) =>
-    (await postAsUser<{ content: Content }>('/api/gemini/agent', { contents, context: { ...latest.current.context, language, ...more } })).content;
+  /** One turn of the AI, with only what it starts with. `more` is worked out for every turn: what it did can have changed it. */
+  const model = (more: () => object = () => ({})) => async (contents: Content[]) =>
+    (await postAsUser<{ content: Content }>('/api/gemini/agent', { contents, context: { ...latest.current.context, language, ...more() } })).content;
+
+  /** Looked up on this side, so that the AI doesn't have to ask for it first */
+  const given = (what: Look[]) => (what.length ? { given: Object.fromEntries(what.map(one => [one, latest.current.hands.look[one]?.()])) } : {});
 
   /** Asks Atheer. Once asked, everything it does is finished and saved, even if the panel has been closed since. */
   const send = async (question: string, current: () => boolean, aloud: boolean) => {
     const { profile, keepWords, onEmergency } = latest.current, checkIn = latest.current.checkIn();
-    const before = said.current, all = done.current, from = first.current = all.length, seen = new Set<Look>();
+    const before = said.current, all = done.current, from = first.current = all.length;
+    const early = foresee(question, profile.role === UserRole.ELDERLY), seen = new Set<Look>(early);
     const show = () => { if (current()) { setDeeds(all.slice(from)); setLooked([...seen]); } };
 
     const note = keepWords?.(question); // at once, so that nothing anyone says is ever lost
@@ -163,7 +155,7 @@ export function useVoice(options: Options) {
       const { text, contents } = await converse({
         question,
         before: before.slice(-REMEMBERED).flat(),
-        ask: model({ checkIn: !!checkIn }),
+        ask: model(() => ({ checkIn: !!checkIn, ...given(early) })),
         act: async call => {
           const outcome = await act(call, {
             ...latest.current.hands,
@@ -214,6 +206,7 @@ export function useVoice(options: Options) {
     }).catch(err => console.error('Could not save the conversation:', err));
 
     if (!current()) return;
+    show();
     setAnswer({ id: entry.id, text });
     setState('ready');
     if (!aloud && !alerted) return;
@@ -304,7 +297,7 @@ export function useVoice(options: Options) {
     try {
       // It can look, but there is nothing to do yet
       const looking = { ...latest.current.hands, addReminder: undefined, sendMessage: undefined, reminders: [], looked: () => {}, alertFamily: () => {} };
-      const opening = await Promise.race([converse({ question: CUE, before: [], ask: model(), act: call => act(call, looking, []) }), wait(OPENING_MS, null)]);
+      const opening = await Promise.race([converse({ question: CUE, before: [], ask: model(() => given(['notes'])), act: call => act(call, looking, []) }), wait(OPENING_MS, null)]);
       if (opening) ({ text: words, contents: turns } = opening);
     } catch (err) {
       console.error('The AI has no question, asking the usual one:', err);

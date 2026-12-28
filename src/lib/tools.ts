@@ -96,7 +96,8 @@ export async function act({ name, args }: Call, hands: Hands, done: Done[]): Pro
       const undo = await inTime(hands.addReminder({ title, time, type, repeat, ...(repeat === 'once' ? { date: day } : {}), ...(asks ? { asks } : {}) }));
       if (undo === SLOW) return slow();
       const first_day = day === clock.date ? 'today' : day === addDays(clock.date, 1) ? 'tomorrow' : day;
-      return { ...did({ kind: 'reminder', title, time, repeat, day }, undo), first_day };
+      const passed = day !== clock.date && !(repeat === 'once' && wanted);
+      return { ...did({ kind: 'reminder', title, time, repeat, day }, undo), first_day, ...(passed ? { tell: 'Today that time has already passed, so the first time is tomorrow. Say so.' } : {}) };
     }
 
     case 'mark_done': {

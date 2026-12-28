@@ -9,7 +9,7 @@ export interface Call {
   name: string;
   args: Record<string, unknown>;
 }
-/** What came of it, in words the model can use */
+/** What came of it, in words the model can use. `tell` is something it could not know, and has to say. */
 export type Outcome = Record<string, unknown>;
 
 const MOST_ROUNDS = 6;
@@ -28,9 +28,9 @@ export async function converse({ question, before, ask, act }: {
     const turn = await ask([...before, ...contents]);
     contents.push(turn); // unchanged: it carries a signature that Gemini wants back
     const parts = turn.parts || [], calls = parts.flatMap(p => p.functionCall || []);
+    const text = parts.filter(p => !p.thought).map(p => p.text || '').join('').trim();
 
     if (calls.length === 0) {
-      const text = parts.filter(p => !p.thought).map(p => p.text || '').join('').trim();
       if (!text) throw new Error('Empty reply');
       return { text, contents };
     }
@@ -44,6 +44,13 @@ export async function converse({ question, before, ask, act }: {
       answers.push({ functionResponse: { ...(id ? { id } : {}), name, response } });
     }
     contents.push({ role: 'user', parts: answers });
+
+    // The words that came along were meant for when it has worked. Then there is nothing left to ask the model.
+    const worked = answers.every(({ functionResponse: { name, response } }) => response.ok === true && !response.tell && !name.startsWith('read_'));
+    if (text && worked) {
+      contents.push({ role: 'model', parts: [{ text }] });
+      return { text, contents };
+    }
   }
   throw new Error('Too many rounds');
 }

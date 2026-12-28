@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { helpTitle } from '../components/EmergencyPanel';
 import { addHealthLog, addLine, completeReminder, createAlert, resolveAlert } from '../lib/actions';
+import { wakeServer } from '../lib/api';
 import { ReminderView } from '../lib/care';
-import { Line, nextStep } from '../lib/checkin';
+import { asksSoon, Line, nextStep } from '../lib/checkin';
 import { useLanguage } from '../lib/language';
 import { chime, speak } from '../lib/notify';
 import { ring } from '../lib/push';
@@ -101,6 +102,7 @@ export function useCheckIn({ profile, members, reminder, now, busy, onAsk, onOve
 
   useEffect(() => {
     const step = nextStep(reminder, log.asked, log.told, now.getTime());
+    if (asksSoon(reminder, log.asked, log.told, now.getTime())) wakeServer();
     if (step === 'alert') nobodyAnswers();
     else if (step !== 'wait' && !busy) ask();
   }, [now, busy, of, reminder?.state]);

@@ -190,7 +190,7 @@ const en = {
   privacy: {
     title: 'What Atheer can see, and who sees it', link: 'What Atheer can see',
     talk: 'Everyone in your family can read what you tell Atheer.',
-    intro: 'Everyone in a family sees the same things, and nobody outside it does. The AI, Google’s Gemini, starts with your name, the name of the person being cared for, the day and the time. For everything else it has to look, and only at what it needs for what you asked. Under each answer you see what it looked at.',
+    intro: 'Everyone in a family sees the same things, and nobody outside it does. The AI, Google’s Gemini, starts with your name, the name of the person being cared for, the day and the time. Everything else is looked up only when your question needs it. Under each answer you see what was looked at.',
     family: 'The family', ai: 'The AI',
     items: [
       { what: 'What you say or write to Atheer', family: 'Can read it, with the answer.', ai: 'Gets your words, and what was said just before.' },
@@ -488,7 +488,7 @@ const ar: Words = {
   privacy: {
     title: 'ما الذي يراه أثير، ومن يراه', link: 'ما الذي يراه أثير',
     talk: 'يمكن لجميع أفراد عائلتك قراءة ما يقال لأثير.',
-    intro: 'يرى جميع أفراد العائلة الأشياء نفسها، ولا يراها أحد خارجها. يبدأ الذكاء الاصطناعي، وهو Gemini من Google، باسمك واسم الشخص الذي ترعاه العائلة واليوم والوقت فقط. وكل ما عدا ذلك يطّلع عليه عند الحاجة إليه للرد. ويظهر تحت كل إجابة ما تم الاطلاع عليه.',
+    intro: 'يرى جميع أفراد العائلة الأشياء نفسها، ولا يراها أحد خارجها. يبدأ الذكاء الاصطناعي، وهو Gemini من Google، باسمك واسم الشخص الذي ترعاه العائلة واليوم والوقت فقط. وكل ما عدا ذلك يتم الاطلاع عليه فقط عندما يحتاجه السؤال. ويظهر تحت كل إجابة ما تم الاطلاع عليه.',
     family: 'العائلة', ai: 'الذكاء الاصطناعي',
     items: [
       { what: 'ما يقال أو يكتب لأثير', family: 'يمكنها قراءته مع الإجابة.', ai: 'تصله الكلمات وما قيل قبلها مباشرة.' },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ANSWER_MS, nextStep } from '../src/lib/checkin';
+import { ANSWER_MS, asksSoon, nextStep } from '../src/lib/checkin';
 import { viewReminder } from '../src/lib/care';
 import type { Reminder } from '../src/types';
 
@@ -47,3 +47,15 @@ test('does not start hours later: the family sees it as missed', () => {
 });
 
 test('nothing to do without a check-in', () => assert.equal(nextStep(undefined, [], false, at('09:00')), 'wait'));
+
+test('a minute before Atheer asks, the server has to be awake', () => {
+  const here = (time: string) => Date.parse(`2026-12-28T${time}`); // the device is where they live
+  const upcoming = checkIn('09:00', '08:58'), due = checkIn('09:00', '09:05'), asked = [here('09:00:00')];
+  assert.equal(asksSoon(upcoming, [], false, here('08:58:50')), false);
+  assert.equal(asksSoon(upcoming, [], false, here('08:59:05')), true);
+  assert.equal(asksSoon(due, asked, false, here('09:05:00')), false);
+  assert.equal(asksSoon(due, asked, false, here('09:14:10')), true, 'also for the second time');
+  assert.equal(asksSoon({ ...due, state: 'done' }, asked, false, here('09:14:10')), false);
+  assert.equal(asksSoon(due, [...asked, here('09:15:00')], false, here('09:29:30')), false, 'to alert the family it asks nobody');
+  assert.equal(asksSoon(undefined, [], false, here('08:59:05')), false);
+});

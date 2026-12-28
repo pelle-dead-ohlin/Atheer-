@@ -13,6 +13,13 @@ export function nextStep(checkIn: ReminderView | undefined, asked: number[], tol
   return asked.length === 1 ? 'again' : 'alert';
 }
 
+const SOON_MS = 60_000;
+
+/** Whether Atheer is about to ask, and the server has to be awake for it. On their own device, where the time is theirs. */
+export const asksSoon = (checkIn: ReminderView | undefined, asked: number[], told: boolean, now: number): boolean => (asked.length > 0
+  ? nextStep(checkIn, asked, told, now + SOON_MS) === 'again'
+  : checkIn?.state === 'upcoming' && Date.parse(`${checkIn.day}T${checkIn.time}:00`) - now <= SOON_MS);
+
 /** One line for the family about how someone is, for people who read English and people who read Arabic */
 export interface Line {
   en: string;

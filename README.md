@@ -27,7 +27,8 @@ in a made-up family without an account.
 
 ## How the agent works
 
-1. The page sends what was said to the server, with two names, the day and the time.
+1. The page sends what was said to the server, with two names, the day and the time. When the words already say
+   what they are about, such as the schedule, it sends that along.
 2. The AI (Gemini) answers, or asks for one of its tools. It can look at the schedule, the notes, the last
    seven days or the names in the family. It can add a reminder, mark one as done, message the family, write a
    note, alert the family, or take back something it did.
@@ -37,6 +38,10 @@ in a made-up family without an account.
 Help must not depend on the AI. If it fails, or takes longer than ten seconds, words that sound like an
 emergency still alert the family. That check is in the page itself, in English and Arabic. Atheer gives no
 advice about medicine, and never claims to have phoned anyone.
+
+Nobody should have to wait long for an answer. The server sleeps when it is not used, so the page wakes it as soon
+as someone opens the conversation. An action and the words for it come in one trip to the AI, and the page only says
+those words once it has worked. The voice is played while the rest of it is still being made.
 
 ## Privacy
 
@@ -55,7 +60,8 @@ key, [Google's terms](https://ai.google.dev/gemini-api/terms) let it use what is
 - **The AI and the notifications** run on the Google AI Studio site,
   <https://atheer-family-care.ai.studio>, which keeps the Gemini key private. Keep that site published, and
   republish it after changing `server.ts` or `server/`. Until then the page works with the older version: it
-  answers, but does nothing, reads no photos, writes no summaries, and nothing reaches closed phones.
+  answers, but does nothing, reads no photos, writes no summaries, and nothing reaches closed phones. Afterwards,
+  check in Firebase that the rules are still the ones in `firestore.rules`: AI Studio can overwrite them.
 - **Accounts and family data** are in Firebase. Sample families are marked with `sample: true`.
 
 Atheer is a web app, and there is nothing to install. The daily check-in and the reminders need Atheer to be open
