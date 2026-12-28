@@ -31,7 +31,7 @@ function Today({ home, waiting }: { home: HomeProps; waiting: ReminderView[] }) 
         <AddButton label={w.add} onClick={actions.add} className="size-13 bg-olive text-on-olive" />
       </Heading>
       {total > 0 && (
-        <p className="flex min-h-[46px] items-center gap-4 t-19 text-soft">
+        <p className="flex min-h-[46px] flex-wrap items-center gap-x-4 t-19 text-soft">
           {w.count(done, total)}
           {done > 0 && !editing && <TextButton className="t-18" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? w.hide : w.show}</TextButton>}
         </p>
@@ -48,7 +48,7 @@ function Feeling({ home }: { home: HomeProps }) {
   const last = home.logs.find(log => isSelfLog(log) && (log.data?.transcript || !log.data?.line)), quiet = { tone: 'quiet', size: 'large', className: 'min-w-min flex-1 px-2.5!' } as const;
   return (
     <Card className="px-4.5 pt-5 pb-2.5">
-      <div aria-hidden className="mx-auto mb-2.5 grid size-37 place-items-center rounded-full border border-line">
+      <div aria-hidden className="mx-auto mb-2.5 grid size-[min(9.25rem,50vw)] place-items-center rounded-full border border-line">
         <span className="grid size-[110px] place-items-center rounded-full bg-well"><span className="grid size-12 place-items-center rounded-[14px] bg-olive text-on-olive"><Heart className="size-[25px]" /></span></span>
       </div>
       <h2 className="text-center serif-29 text-balance text-mark slanted">{w.feel}</h2>
@@ -88,7 +88,7 @@ export default function ElderHome({ home, waiting, alarm, deviceAlerts, onHelp }
       {waiting.length > 0 && <section className={amberCard}><NowCard waiting={waiting} alarm={alarm} me={profile.displayName} actions={home.actions} /></section>}
       {!(deviceAlerts.enabled && deviceAlerts.soundOn) && (
         <button type="button" onClick={deviceAlerts.enable} className={`${box} flex w-full flex-wrap items-center gap-x-4 gap-y-2 p-4.5 text-start`}>
-          <span className="grid size-[54px] shrink-0 place-items-center rounded-full bg-olive text-on-olive"><Bell aria-hidden className="size-6.5" /></span>
+          <span className="grid size-[54px] shrink-0 place-items-center rounded-full bg-olive text-on-olive"><Bell aria-hidden className="size-1/2" /></span>
           <span className="min-w-min flex-1">
             <span className="block t-21 snug font-semibold">{deviceAlerts.enabled ? w.soundBack : w.remindersOn}</span>{' '}
             <span className="block t-18 snug text-soft">{deviceAlerts.enabled ? w.soundBackText : w.remindersOnText}</span>
@@ -102,8 +102,8 @@ export default function ElderHome({ home, waiting, alarm, deviceAlerts, onHelp }
     <>
       <Feeling home={home} />
       <Card className="px-4.5 py-4">
-        <div className="flex items-center justify-between gap-3.5">
-          <div className="flex gap-[13px]">
+        <div className="flex flex-wrap items-center justify-end gap-3.5">
+          <div className="flex min-w-min flex-[1_1_11rem] gap-[13px]">
             <MapPin aria-hidden className={`mt-0.5 size-[27px] shrink-0 ${location.isActive ? 'text-live' : 'text-soft'}`} />
             <p className="t-20 snug"><span className="font-semibold">{w.share}</span><br /><span className="t-18 text-soft">{location.isActive ? w.on : w.off}. {location.isActive ? w.shareOn : w.shareOff}</span></p>
           </div>

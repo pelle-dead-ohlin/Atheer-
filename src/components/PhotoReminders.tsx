@@ -51,8 +51,8 @@ function DraftCard({ draft, today, onChange }: { draft: Draft; today: string; on
         <legend className="mb-1.5 t-17 font-semibold">{w.photo.times}</legend>
         <div className="flex flex-wrap items-center gap-2.5">
           {times.map((time, i) => (
-            <span key={i} className="flex items-center gap-1">
-              <input type="time" required aria-label={w.time} value={time} onChange={e => setTime(i, e.target.value)} className={`${field} w-auto! px-3.5!`} />
+            <span key={i} className="flex max-w-full flex-wrap items-center gap-1">
+              <input type="time" required aria-label={w.time} value={time} onChange={e => setTime(i, e.target.value)} className={`${field} w-auto! max-w-full px-3.5!`} />
               <RoundButton icon={X} label={w.photo.removeTime(time)} onClick={() => { const left = times.filter((_, j) => j !== i); onChange({ times: left, on: draft.on && left.length > 0 }); }} className="size-[46px] text-soft" />
             </span>
           ))}

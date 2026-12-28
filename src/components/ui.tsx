@@ -36,7 +36,7 @@ const KINDS: Record<Reminder['type'], { icon: LucideIcon; colours: string }> = {
 };
 export const KIND_ICONS = { medication: Pill, appointment: CalendarDays, 'check-in': Smile };
 
-export function KindPill({ type, className = 't-16' }: { type: Reminder['type']; className?: string }) {
+export function KindPill({ type, className = 'tag-16' }: { type: Reminder['type']; className?: string }) {
   const { w } = useLanguage();
   const known = type in KINDS ? type : 'check-in';
   const { icon: Icon, colours } = KINDS[known];
@@ -71,7 +71,7 @@ const SIZES = {
   small: 'min-h-[46px] px-4.5 py-1.5 t-17',
   normal: 'min-h-[54px] px-5.5 py-2 t-18',
   large: 'min-h-[62px] px-4 py-2 t-20',
-  huge: 'min-h-[78px] px-5.5 py-2 t-27',
+  huge: 'min-h-[78px] px-5.5 py-2 text-[length:min(1.6875rem_+_var(--more),9vw)]',
 };
 interface Shape {
   tone?: keyof typeof TONES;

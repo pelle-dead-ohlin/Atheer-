@@ -89,9 +89,13 @@
 @utility t-* {
   font-size: calc(--value(integer) / 16 * 1rem + var(--more));
 }
+/* These stop growing before a single word is wider than the screen */
+@utility tag-* {
+  font-size: min(calc(--value(integer) / 16 * 1rem + var(--more)), 5.4vw);
+}
 @utility serif-* {
   font-family: var(--font-serif);
-  font-size: calc(--value(integer) / 16 * 1rem * var(--title));
+  font-size: min(calc(--value(integer) / 16 * 1rem * var(--title)), 13vw);
   font-weight: var(--title-weight);
   line-height: var(--title-line);
   font-variant-numeric: lining-nums;

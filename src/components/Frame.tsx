@@ -76,7 +76,7 @@ export function Header({ children, end, wide = false }: { children?: ReactNode; 
 export function PlainHeader() {
   const { w, setLang } = useLanguage();
   return (
-    <header className={`${column} flex items-center justify-between gap-3 py-4`}>
+    <header className={`${column} flex flex-wrap items-center justify-between gap-3 py-4`}>
       <button type="button" lang={w.otherLang} onClick={() => setLang(w.otherLang)} className="inline-flex min-h-[46px] items-center gap-2.5 rounded-full border-[1.5px] border-edge bg-card px-4.5 t-17 font-semibold">
         <Languages aria-hidden className="size-5 text-mark" />
         {w.other}

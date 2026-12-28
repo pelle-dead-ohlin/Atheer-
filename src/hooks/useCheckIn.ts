@@ -105,8 +105,8 @@ export function useCheckIn({ profile, members, reminder, now, busy, onAsk, onOve
     else if (step !== 'wait' && !busy) ask();
   }, [now, busy, of, reminder?.state]);
 
-  // Marked on another device, or by a family member who spoke to them
-  useEffect(() => { if (answering && reminder?.state === 'done') over(); }, [reminder?.state]);
+  // Marked on another device or by a family member who spoke to them, or switched off
+  useEffect(() => { if (answering && (!reminder || reminder.state === 'done')) over(); }, [reminder?.state]);
 
   return {
     answering,

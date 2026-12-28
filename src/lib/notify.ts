@@ -4,15 +4,26 @@
 let audio: AudioContext | null = null;
 
 /**
+ * The one way out for all sound. iPhones and iPads only open it with a tap, and only this one: that is how Atheer can
+ * speak first in a check-in, when nobody taps. Throws on a device without sound.
+ */
+export function speaker(): AudioContext {
+  audio ??= new (window.AudioContext || (window as any).webkitAudioContext)() as AudioContext;
+  return audio;
+}
+
+/**
  * Browsers only allow sound after a tap, so call this from a click or key press.
  * Resolves to true once sound can play.
  */
 export async function unlockAudio(): Promise<boolean> {
-  const Ctx = window.AudioContext || (window as any).webkitAudioContext;
-  if (!Ctx) return false;
-  audio ??= new Ctx() as AudioContext;
-  if (audio.state !== 'running') await audio.resume().catch(() => {});
-  return audio.state === 'running';
+  try {
+    const out = speaker();
+    if (out.state !== 'running') await out.resume();
+    return out.state === 'running';
+  } catch {
+    return false;
+  }
 }
 
 export function chime(urgent = false) {

@@ -6,7 +6,7 @@ import { converse } from '../lib/agent';
 import { postAsUser } from '../lib/api';
 import { CUE, Line } from '../lib/checkin';
 import { useLanguage } from '../lib/language';
-import { speak } from '../lib/notify';
+import { speak, speaker } from '../lib/notify';
 import { act, Done, Hands, Look, Undo } from '../lib/tools';
 import { watchOver } from '../lib/urgent';
 import { WORDS } from '../lib/words';
@@ -97,7 +97,6 @@ export function useVoice(options: Options) {
   const turn = useRef(0);
   const recognition = useRef<any>(null);
   const microphone = useRef<MediaStream | null>(null);
-  const player = useRef<AudioContext | null>(null);
   const playing = useRef<AudioBufferSourceNode | null>(null);
 
   const closeMicrophone = () => {
@@ -121,11 +120,11 @@ export function useVoice(options: Options) {
     try {
       const { audio, mimeType } = await postAsUser<{ audio?: string; mimeType?: string }>('/api/gemini/tts', { text });
       if (!audio) throw new Error('No audio in reply');
-      const sound = await decode(player.current!, audio, mimeType);
+      const out = speaker(), sound = await decode(out, audio, mimeType);
       if (!current()) return;
-      const source = player.current!.createBufferSource();
+      const source = out.createBufferSource();
       source.buffer = sound;
-      source.connect(player.current!.destination);
+      source.connect(out.destination);
       const ended = new Promise(resolve => { source.onended = resolve; });
       source.start();
       playing.current = source;
@@ -232,8 +231,7 @@ export function useVoice(options: Options) {
     setLooked([]);
     setProblem('');
     try {
-      player.current ??= new (window.AudioContext || (window as any).webkitAudioContext)() as AudioContext;
-      player.current.resume().catch(() => {});
+      speaker().resume().catch(() => {});
     } catch (err) {
       console.error('No sound on this device:', err); // a call for help must not depend on it
     }

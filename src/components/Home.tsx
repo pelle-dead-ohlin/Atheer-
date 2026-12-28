@@ -67,6 +67,7 @@ export interface HomeProps {
 
 const DOUBLE_TAP_MS = 600;
 const IN_USE_MS = 2 * 60_000; // someone who opened a panel this short ago is probably busy with it
+const HELP_MS = 60 * 60_000; // for this long after a call for help, "how are you?" is the wrong question
 
 /** Everything for someone who is signed in and in a family: their data, their home screen, and what opens over it. */
 export default function Home({ profile, deviceAlerts }: { profile: UserProfile; deviceAlerts: ReturnType<typeof useDeviceAlerts> }) {
@@ -87,7 +88,8 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   const clock = careClock(now, zone);
   // A family can have two elderly people: never show, or sound, one person's medicine as the other's
   const theirs = allReminders.filter(r => r.elderlyId === caredFor?.uid), theirLogs = allLogs.filter(l => l.elderlyId === caredFor?.uid);
-  const reminders = viewReminders(theirs, clock, zone);
+  const reminders = viewReminders(theirs, clock, zone)
+    .map(r => (r.asks ? { ...r, title: w.checkIn.title(Number(r.time.slice(0, 2))) } : r)); // not in the language of whoever set it
   const logs = theirLogs.filter(l => l.type !== 'weekly');
   const people = whereEveryoneIs(isElderly && !members.length ? [profile] : members, location.liveLocations, alerts, now, profile.uid);
 
@@ -213,19 +215,21 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
 
   // ---- The daily check-in ----------------------------------------------------------------------------
   const inUse = !!panel && panel.name !== 'checkIn' && now.getTime() - panel.openedAt < IN_USE_MS;
+  // Not for longer: an alert that nobody cleared must not keep Atheer from asking tomorrow
+  const needsHelp = !!help.state || mine.some(a => a.type !== 'unresponsive' && now.getTime() - Date.parse(a.timestamp) < HELP_MS);
   const checkIn = useCheckIn({
     profile, members, now,
     reminder: isElderly && loaded ? reminders.find(r => r.asks) : undefined,
-    busy: voice.state !== 'ready' || inUse || now.getTime() - alarm.rangAt < 10_000, // or it would talk while a reminder is read out
+    busy: needsHelp || inUse || voice.state !== 'ready' || now.getTime() - alarm.rangAt < 10_000, // or it would talk while a reminder is read out
     onAsk: usual => { open('checkIn'); voice.ask(usual); },
     onOver: () => { if (panel?.name === 'checkIn') hangUp(); },
   });
   /** On the family's screens: at what time Atheer asks, or null for not at all */
   const setCheckIn = async (time: string | null) => {
-    const now = reminders.find(r => r.asks), title = time ? w.checkIn.title(Number(time.slice(0, 2))) : '';
-    if (time && now) await moveCheckIn(familyId, now, time, title, clock);
+    const old = reminders.find(r => r.asks), title = time ? w.checkIn.title(Number(time.slice(0, 2))) : '';
+    if (time && old) await moveCheckIn(familyId, old, time, title, clock);
     else if (time) await addReminder(familyId, caredFor!.uid, { title, time, type: 'check-in', repeat: 'daily', asks: true }, clock);
-    else if (now) await deleteReminder(familyId, now.id);
+    else if (old) await deleteReminder(familyId, old.id);
   };
 
   const leave = async () => {
