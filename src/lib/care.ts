@@ -11,17 +11,23 @@ export interface CareClock {
 
 export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-export function careClock(at: Date, timeZone?: string): CareClock {
+const clocks = new Map<string | undefined, Intl.DateTimeFormat>(); // making one is slow, and a week needs it often
+
+function clockIn(timeZone?: string): Intl.DateTimeFormat {
   const options: Intl.DateTimeFormatOptions = {
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   };
-  let formatter: Intl.DateTimeFormat;
   try {
-    formatter = new Intl.DateTimeFormat('en-GB', { ...options, timeZone });
+    return new Intl.DateTimeFormat('en-GB', { ...options, timeZone });
   } catch {
-    formatter = new Intl.DateTimeFormat('en-GB', options); // unknown zone name
+    return new Intl.DateTimeFormat('en-GB', options); // unknown zone name
   }
+}
+
+export function careClock(at: Date, timeZone?: string): CareClock {
+  const formatter = clocks.get(timeZone) || clockIn(timeZone);
+  clocks.set(timeZone, formatter);
   const p = Object.fromEntries(formatter.formatToParts(at).map(x => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
@@ -46,10 +52,13 @@ export interface ReminderView extends Reminder {
 }
 
 /** Wall-clock minutes, for comparing times within one zone. */
-const minutes = (date: string, time: string) => Date.parse(`${date}T${time}:00Z`) / 60_000;
+export const minutes = (date: string, time: string) => Date.parse(`${date}T${time}:00Z`) / 60_000;
 
 export const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 24 * 60 * 60_000).toISOString().slice(0, 10);
+
+/** The first day that something at this time goes off, from now on */
+export const firstDay = (time: string, clock: CareClock) => (time >= clock.time ? clock.date : addDays(clock.date, 1));
 
 export function viewReminder(r: Reminder, clock: CareClock, timeZone?: string): ReminderView {
   const today = clock.date;
@@ -92,6 +101,7 @@ export function viewReminder(r: Reminder, clock: CareClock, timeZone?: string): 
 /** Reminders worth showing now, in time order, each with its current state. */
 export function viewReminders(reminders: Reminder[], clock: CareClock, timeZone?: string): ReminderView[] {
   return reminders
+    .filter(r => !r.removedOn)
     .map(r => viewReminder(r, clock, timeZone))
     .filter(r => r.state !== 'past')
     .sort((a, b) => `${a.day} ${a.time || ''}`.localeCompare(`${b.day} ${b.time || ''}`));

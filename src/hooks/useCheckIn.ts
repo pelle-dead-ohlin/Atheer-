@@ -73,7 +73,7 @@ export function useCheckIn({ profile, members, reminder, now, busy, onAsk, onOve
   /** There is an answer, so nobody has to worry */
   const answered = () => {
     setAnswering(false);
-    completeReminder(profile, reminder!.id, reminder!.day).catch(failed('mark it as done'));
+    completeReminder(profile, reminder!).catch(failed('mark it as done'));
     if (alarmed) resolveAlert(profile, silence).catch(failed('clear the alert'));
   };
   /** One line for everyone, on their screens and phones. If they were alerted before, it takes the place of that alert. */

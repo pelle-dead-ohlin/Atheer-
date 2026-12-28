@@ -9,7 +9,7 @@ export function useFamily(familyId: string) {
   const [family, setFamily] = useState<Family | null>(null);
   const [members, setMembers] = useState<UserProfile[]>();
   const [reminders, setReminders] = useState<Reminder[]>();
-  const [logs, setLogs] = useState<HealthLog[]>([]);
+  const [logs, setLogs] = useState<HealthLog[]>();
   const [alerts, setAlerts] = useState<EmergencyAlert[]>([]);
 
   useEffect(() => {
@@ -45,5 +45,5 @@ export function useFamily(familyId: string) {
     if (family?.code) ensureCodeLookup(familyId, family.code).catch(err => console.error('Could not register family code:', err));
   }, [familyId, family?.code]);
 
-  return { family, members: members || [], reminders: reminders || [], logs, alerts, loaded: !!members && !!reminders };
+  return { family, members: members || [], reminders: reminders || [], logs: logs || [], alerts, loaded: !!members && !!reminders, logsLoaded: !!logs };
 }

@@ -53,7 +53,7 @@ const en = {
   count: (done: number, total: number) => `${done} of ${total} done`,
   localTime: (name: string, time: string) => `Times are ${own(name)}’s local time, now ${time}.`,
   remove: (title: string) => `Remove “${own(title)}”`,
-  removeAsk: (title: string) => `Remove “${own(title)}” from the schedule?`, removeYes: 'Remove',
+  removeAsk: (title: string) => `Remove “${own(title)}” from the schedule?`, removeYes: 'Remove', removeKeeps: 'What was marked so far is kept.',
   snooze: 'Remind me in 10 minutes', snoozed: (time: string) => `You’ll be reminded again at ${time}.`,
   moreWaiting: (n: number) => `${n} more waiting`,
   reminderAt: (time: string) => `Reminder for ${time}`,
@@ -170,7 +170,7 @@ const en = {
   throughAtheer: 'through Atheer',
   // What it looked at for an answer
   lookedAt: (what: string) => `Looked at ${what}`,
-  look: { schedule: 'the schedule', notes: 'the latest notes', family: 'who is in the family' },
+  look: { schedule: 'the schedule', notes: 'the latest notes', week: 'the last seven days', family: 'who is in the family' },
 
   // ---- The daily check-in, which Atheer starts itself
   checkIn: {
@@ -184,6 +184,36 @@ const en = {
     quiet: (name: string) => `${own(name)} is there, but didn’t want to answer.`,
     from: (name: string) => `Check-in with ${own(name)}`,
     told: 'Your family has been told that you have not answered yet.',
+  },
+
+  // ---- The last seven days
+  week: {
+    title: 'The last 7 days', see: 'See the week',
+    marked: (n: number, of: number) => `${n} of ${of} doses marked`,
+    late: (n: number) => `${n} late`,
+    answered: (n: number, of: number) => `${n} of ${of} check-ins answered`,
+    states: { taken: 'Marked', late: 'Marked late', missed: 'Not marked', none: 'Not planned' },
+    on: (day: string, what: string, at?: string) => `${day}: ${what}${at ? `, ${at}` : ''}`,
+    usual: (time: string) => `Usually marked around ${time}.`, removed: 'No longer in the schedule.',
+    lateIs: 'Late means marked on their own device more than 30 minutes after the time.',
+    calls: 'Calls for help',
+    byAtheer: (from: string, to: string) => `Written by Atheer about ${from} to ${to}`,
+    write: 'Let Atheer write a summary', again: 'Write it again', writing: 'Atheer is writing the summary…',
+    failed: 'Atheer can’t write it right now. The days below are up to date.',
+    better: (title: string, time: string, now: string) => `“${own(title)}” is planned at ${now}, but is usually marked around ${time}.`,
+    move: (time: string) => `Move it to ${time}`, keep: (time: string) => `Keep ${time}`,
+    askFirst: 'If the time matters for this medicine, ask the doctor or pharmacist first.',
+    doctor: 'For the doctor', doctorText: 'These 7 days on paper: medicines, notes and calls for help.',
+    language: 'Language on paper', print: 'Print or save as PDF',
+  },
+  sheet: {
+    title: (name: string) => `${own(name)}: medicines and notes`, period: (from: string, to: string, printed: string) => `${from} to ${to}. Printed on ${printed}.`,
+    short: 'In short', shortBy: 'Written by Atheer, an AI, from the marks and notes below. Please check it against them.',
+    medicines: 'Medicines', medicine: 'Medicine', planned: 'Planned', total: 'Marked',
+    noMedicines: 'No medicines were planned in these days.',
+    key: '✓ marked by the family. A time: marked at that time on the person’s own device. ✗ not marked. Empty: not planned that day. In bold: more than 30 minutes late, or not marked.',
+    notes: 'Notes', noNotes: 'No notes in these days.', noCalls: 'None in these days.',
+    limits: 'This shows what was marked in Atheer. A medicine can have been taken without being marked, or marked without being taken.',
   },
 
   // ---- The elderly person's own screen
@@ -269,7 +299,7 @@ const ar: Words = {
   count: (done, total) => `تم ${done} من ${total}`,
   localTime: (name, time) => `الأوقات بالتوقيت المحلي عند ${own(name)}، والساعة هناك الآن ${time}.`,
   remove: title => `إزالة «${own(title)}»`,
-  removeAsk: title => `إزالة «${own(title)}» من الجدول؟`, removeYes: 'إزالة',
+  removeAsk: title => `إزالة «${own(title)}» من الجدول؟`, removeYes: 'إزالة', removeKeeps: 'يبقى ما تم تأكيده حتى الآن محفوظًا.',
   snooze: 'ذكرني بعد 10 دقائق', snoozed: time => `سيصلك التذكير مرة أخرى الساعة ${time}.`,
   moreWaiting: n => `في الانتظار أيضًا: ${n}`,
   reminderAt: time => `تذكير الساعة ${time}`,
@@ -376,7 +406,7 @@ const ar: Words = {
   everyDay: time => `كل يوم الساعة ${time}`, onDay: (day, time) => `${day}، الساعة ${time}`,
   throughAtheer: 'عبر أثير',
   lookedAt: what => `تم الاطلاع على ${what}`,
-  look: { schedule: 'الجدول', notes: 'أحدث الملاحظات', family: 'أسماء العائلة' },
+  look: { schedule: 'الجدول', notes: 'أحدث الملاحظات', week: 'الأيام السبعة الماضية', family: 'أسماء العائلة' },
 
   checkIn: {
     title: hour => (hour < 12 ? 'اطمئنان الصباح' : 'الاطمئنان اليومي'),
@@ -389,6 +419,35 @@ const ar: Words = {
     quiet: name => `${own(name)} بالقرب من الجهاز، لكن دون إجابة.`,
     from: name => `الاطمئنان على ${own(name)}`,
     told: 'تم إبلاغ عائلتك بعدم وصول إجابة بعد.',
+  },
+
+  week: {
+    title: 'الأيام السبعة الماضية', see: 'تفاصيل الأسبوع',
+    marked: (n, of) => `تم تأكيد ${n} من ${of} جرعة`,
+    late: n => `${n} بتأخير`,
+    answered: (n, of) => `تمت الإجابة على ${n} من ${of} رسائل اطمئنان`,
+    states: { taken: 'تم التأكيد', late: 'تأكيد متأخر', missed: 'بدون تأكيد', none: 'غير مقرر' },
+    on: (day, what, at) => `${day}: ${what}${at ? `، ${at}` : ''}`,
+    usual: time => `التأكيد عادةً حوالي الساعة ${time}.`, removed: 'لم يعد في الجدول.',
+    lateIs: 'التأخير يعني التأكيد على الجهاز الشخصي بعد أكثر من 30 دقيقة من الموعد.',
+    calls: 'طلبات المساعدة',
+    byAtheer: (from, to) => `كتبه أثير عن الفترة من ${from} إلى ${to}`,
+    write: 'طلب ملخص من أثير', again: 'كتابة ملخص جديد', writing: 'أثير يكتب الملخص…',
+    failed: 'تعذرت كتابة الملخص الآن. الأيام أدناه محدثة.',
+    better: (title, time, now) => `موعد «${own(title)}» الساعة ${now}، لكن تأكيده يكون عادةً حوالي الساعة ${time}.`,
+    move: time => `تغيير الموعد إلى ${time}`, keep: time => `إبقاء ${time}`,
+    askFirst: 'إذا كان الموعد مهمًا لهذا الدواء، تجب استشارة الطبيب أو الصيدلي أولاً.',
+    doctor: 'للطبيب', doctorText: 'هذه الأيام السبعة على الورق: الأدوية والملاحظات وطلبات المساعدة.',
+    language: 'لغة الورقة', print: 'طباعة أو حفظ PDF',
+  },
+  sheet: {
+    title: name => `${own(name)}: الأدوية والملاحظات`, period: (from, to, printed) => `من ${from} إلى ${to}. طُبعت في ${printed}.`,
+    short: 'باختصار', shortBy: 'كتبه أثير، وهو ذكاء اصطناعي، من التأكيدات والملاحظات أدناه. يرجى التحقق منها.',
+    medicines: 'الأدوية', medicine: 'الدواء', planned: 'الموعد', total: 'المؤكد',
+    noMedicines: 'لا توجد أدوية مقررة في هذه الأيام.',
+    key: '✓ تأكيد من العائلة. الوقت: وقت التأكيد على الجهاز الشخصي. ✗ بدون تأكيد. فارغ: غير مقرر في ذلك اليوم. بالخط العريض: تأخير أكثر من 30 دقيقة، أو بدون تأكيد.',
+    notes: 'الملاحظات', noNotes: 'لا توجد ملاحظات في هذه الأيام.', noCalls: 'لا يوجد في هذه الأيام.',
+    limits: 'تعرض هذه الورقة ما تم تأكيده في أثير. قد يؤخذ دواء دون تأكيد، أو يؤكد دون أخذه.',
   },
 
   greeting: () => 'أهلاً،',

@@ -14,6 +14,7 @@ import { MapCard, useNearest } from './MapCoordination';
 import { NoteList } from './Notes';
 import Schedule from './Schedule';
 import { AddButton, box, Button, Card, field, Heading, Said, Status, TextButton } from './ui';
+import { WeekCard } from './Week';
 
 function CallForHelp({ alert, small, home }: { alert: EmergencyAlert; small: boolean; home: HomeProps }) {
   const { w } = useLanguage();
@@ -99,6 +100,7 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote, onCheckI
       <Button onClick={() => open('family')}>{w.seeCode}</Button>
     </div>
   );
+  const past = home.week.week, week = (past.planned > 0 || past.checkIns) && <WeekCard view={home.week} actions={home.weekActions} onOpen={() => open('week')} />;
   const newest = wide ? 3 : 2;
   const notes = caredFor && (
     <>
@@ -119,6 +121,7 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote, onCheckI
         {calls}
         {quiet}
         <Card className="px-4.5 pt-4 pb-2">{day}</Card>
+        {week && <Card>{week}</Card>}
         {map}
         {notes && <Card className="px-4.5 pt-4 pb-2.5">{notes}</Card>}
         {family}
@@ -140,7 +143,7 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote, onCheckI
             {notes && <section>{notes}</section>}
             <div className="sticky bottom-0 mt-auto bg-ground pt-2.5 pb-5.5">{trio}</div>
           </div>
-          <section className="min-w-0 flex-[6_1_26.25rem] border-x border-line bg-card px-3 pt-6 pb-6.5"><div className="mx-auto max-w-200 px-5">{day}</div></section>
+          <section className="min-w-0 flex-[6_1_26.25rem] border-x border-line bg-card px-3 pt-6 pb-6.5"><div className="mx-auto max-w-200 px-5">{day}{week && <div className="mt-6 border-t border-line pt-4">{week}</div>}</div></section>
           <div className="flex min-w-0 flex-[1_1_18.75rem] flex-col gap-4.5 px-5 pt-6 pb-5.5">{map}{family}</div>
         </div>
       </main>

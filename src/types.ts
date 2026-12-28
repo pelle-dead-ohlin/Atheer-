@@ -52,20 +52,41 @@ export interface Reminder {
   completedAt?: string;
   completedByName?: string;
   timestamp?: string; // when it was added
+  starts?: string; // yyyy-MM-dd, the first day it is for. Missing from before there was a history
+  history?: Record<string, Mark>; // by day, yyyy-MM-dd. What is not in it was not marked
+  removedOn?: string; // yyyy-MM-dd. Out of the schedule since then, and only here for its history
+  keptOn?: string; // yyyy-MM-dd, when someone in the family last decided against a better time
   voiceNotice?: boolean;
+}
+
+/** One time that a reminder was marked as done */
+export interface Mark {
+  at: string;
+  by: string; // the name
+  own?: boolean; // by the person being cared for. Only then `at` says something about when they did it
+  time: string; // HH:mm, the time it had that day
 }
 
 export interface HealthLog {
   id: string;
   elderlyId: string;
   authorId?: string;
-  type: 'wellness' | 'symptom' | 'emergency';
+  type: 'wellness' | 'symptom' | 'emergency' | 'weekly';
   data: {
     transcript?: string;
     line?: Line; // the answer to the daily check-in, in one line for the family
+    week?: Summary; // for 'weekly', which is not a note
   };
   timestamp: string;
   summary?: string;
+}
+
+/** What Atheer wrote about seven days */
+export interface Summary {
+  from: string; // yyyy-MM-dd
+  to: string;
+  family: Line;
+  doctor: Line;
 }
 
 export type AlertType =

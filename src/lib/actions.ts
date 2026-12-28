@@ -1,9 +1,11 @@
 import {
-  addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, setDoc, updateDoc, writeBatch,
+  addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { db } from '../components/FirebaseProvider';
-import { AlertType, Family, Reminder, UserProfile, UserRole } from '../types';
+import { AlertType, EmergencyAlert, Family, Reminder, Summary, UserProfile, UserRole } from '../types';
+import { CareClock, firstDay, ReminderView } from './care';
 import type { Line } from './checkin';
+import { lastMark } from './doses';
 import { ring } from './push';
 
 /** Off: asking for help alerts the family and phones nobody. Set to true to bring the call button back. */
@@ -125,11 +127,22 @@ export const resolveAlert = (profile: UserProfile, alertId: string) =>
     resolvedAt: new Date().toISOString(),
   });
 
+/** Every call for help about this person since then, also the ones that have been cleared */
+export async function callsSince(familyId: string, elderlyId: string, since: Date): Promise<EmergencyAlert[]> {
+  const found = await getDocs(query(collection(db, 'families', familyId, 'emergencyAlerts'), where('timestamp', '>=', since.toISOString())));
+  return found.docs.map(d => ({ id: d.id, ...d.data() }) as EmergencyAlert)
+    .filter(a => a.elderlyId === elderlyId)
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+}
+
 // ---- Reminders ---------------------------------------------------------------------
 
 export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type' | 'asks'> & { repeat: 'daily' | 'once'; date?: string };
 
-export const addReminder = (familyId: string, elderlyId: string, r: NewReminder) =>
+const reminder = (familyId: string, id: string) => doc(db, 'families', familyId, 'reminders', id);
+
+/** `clock`: the day and the time where they live */
+export const addReminder = (familyId: string, elderlyId: string, r: NewReminder, clock: CareClock) =>
   addDoc(collection(db, 'families', familyId, 'reminders'), {
     elderlyId,
     title: r.title.trim(),
@@ -138,32 +151,48 @@ export const addReminder = (familyId: string, elderlyId: string, r: NewReminder)
     repeat: r.repeat,
     ...(r.repeat === 'once' ? { date: r.date } : {}),
     ...(r.asks ? { asks: true } : {}),
+    starts: r.repeat === 'once' ? r.date : firstDay(r.time, clock),
     status: 'pending',
     voiceNotice: true,
     timestamp: new Date().toISOString(),
   });
 
-/** `day` is the day being ticked off, which just after midnight can be yesterday. */
-export const completeReminder = (profile: UserProfile, reminderId: string, day: string) =>
-  updateDoc(doc(db, 'families', profile.familyId, 'reminders', reminderId), {
-    lastCompletedDate: day,
-    completedAt: new Date().toISOString(),
-    completedByName: profile.displayName,
+/** Marks it as done for `r.day`, which just after midnight can be yesterday. Every mark is kept. */
+export function completeReminder(profile: UserProfile, r: ReminderView) {
+  const at = new Date().toISOString(), by = profile.displayName;
+  return updateDoc(reminder(profile.familyId, r.id), {
+    lastCompletedDate: r.day,
+    completedAt: at,
+    completedByName: by,
+    [`history.${r.day}`]: { at, by, time: r.time || '', ...(profile.uid === r.elderlyId ? { own: true } : {}) },
   });
+}
 
-export const undoReminder = (familyId: string, reminderId: string) =>
-  updateDoc(doc(db, 'families', familyId, 'reminders', reminderId), {
-    lastCompletedDate: deleteField(),
-    completedAt: deleteField(),
-    completedByName: deleteField(),
+export function undoReminder(familyId: string, r: ReminderView) {
+  const last = lastMark(r, r.day);
+  return updateDoc(reminder(familyId, r.id), {
+    lastCompletedDate: last?.day || deleteField(),
+    completedAt: last?.mark.at || deleteField(),
+    completedByName: last?.mark.by || deleteField(),
+    [`history.${r.day}`]: deleteField(),
   });
+}
 
-/** From now on at another time. If that has gone by today, it starts tomorrow. */
-export const moveReminder = (familyId: string, r: Reminder, time: string, title = r.title) =>
-  updateDoc(doc(db, 'families', familyId, 'reminders', r.id), { time, title, timestamp: new Date().toISOString() });
+/** From now on at another time. What is waiting today still is. */
+export const moveReminder = (familyId: string, r: Reminder, time: string) => updateDoc(reminder(familyId, r.id), { time });
 
-export const deleteReminder = (familyId: string, reminderId: string) =>
-  deleteDoc(doc(db, 'families', familyId, 'reminders', reminderId));
+/** The daily check-in at another time. If that has gone by today, Atheer starts tomorrow. */
+export const moveCheckIn = (familyId: string, r: Reminder, time: string, title: string) =>
+  updateDoc(reminder(familyId, r.id), { time, title, timestamp: new Date().toISOString() });
+
+/** Someone in the family has looked at the better time that Atheer suggests, and keeps this one */
+export const keepTime = (familyId: string, r: Reminder, today: string) => updateDoc(reminder(familyId, r.id), { keptOn: today });
+
+/** Takes it out of the schedule. What is known about a medicine stays, or last week would look different tomorrow. */
+export const removeReminder = (familyId: string, r: Reminder, today: string) =>
+  (r.type === 'medication' && (r.history || (r.starts || today) < today) ? updateDoc(reminder(familyId, r.id), { removedOn: today }) : deleteReminder(familyId, r.id));
+
+export const deleteReminder = (familyId: string, id: string) => deleteDoc(reminder(familyId, id));
 
 // ---- Health logs ---------------------------------------------------------------------
 
@@ -180,6 +209,17 @@ export const addHealthLog = (profile: UserProfile, elderlyId: string, transcript
 /** Adds to the answer to a check-in what the family gets to read about it */
 export const addLine = (familyId: string, logId: string, line: Line) =>
   updateDoc(doc(db, 'families', familyId, 'healthLogs', logId), { 'data.line': line, summary: line.en });
+
+/** One summary for each last day, so that two devices don't make two */
+export const saveSummary = (profile: UserProfile, elderlyId: string, week: Summary) =>
+  setDoc(doc(db, 'families', profile.familyId, 'healthLogs', `week-${elderlyId}-${week.to}`), {
+    elderlyId,
+    authorId: profile.uid,
+    type: 'weekly',
+    data: { week },
+    summary: week.family.en,
+    timestamp: new Date().toISOString(),
+  });
 
 export const deleteHealthLog = (familyId: string, logId: string) =>
   deleteDoc(doc(db, 'families', familyId, 'healthLogs', logId));

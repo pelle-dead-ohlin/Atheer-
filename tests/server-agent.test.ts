@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import type { AddressInfo } from 'node:net';
 import { test, TestContext } from 'node:test';
-import express from 'express';
-import type { Content, GenerateContentParameters } from '@google/genai';
+import type { Content } from '@google/genai';
 import { agentRoute, instructions, toolsFor } from '../server/agent';
 import { act } from '../src/lib/tools';
+import { serve, turn } from './fake-gemini';
 
 const context = {
   language: 'en-US',
@@ -19,7 +18,7 @@ const names = (about: object) => toolsFor(about).map(t => t.name);
 // ---- What the model is told
 
 test('each person gets their own tools', () => {
-  const read = ['read_schedule', 'read_notes', 'read_family'], both = ['add_reminder', 'mark_done', 'send_message'];
+  const read = ['read_schedule', 'read_notes', 'read_week', 'read_family'], both = ['add_reminder', 'mark_done', 'send_message'];
   assert.deepEqual(names(context), [...read, ...both, 'keep_note', 'alert_family', 'take_back']);
   assert.deepEqual(names(sara), [...read, ...both, 'add_note', 'alert_family', 'take_back']);
 });
@@ -35,7 +34,7 @@ test('the page can do everything the model is offered', async () => {
   const save = async () => async () => {}, look = () => ({});
   const hands = {
     clock: context.today, reminders: [], addReminder: save, markDone: save, sendMessage: save, addNote: save, keepNote() {}, alertFamily() {}, tellFamily() {},
-    look: { schedule: look, notes: look, family: look }, looked() {},
+    look: { schedule: look, notes: look, week: look, family: look }, looked() {},
   };
   for (const name of new Set([...names({ ...context, checkIn: true }), ...names(sara)])) {
     assert.doesNotMatch(String((await act({ name: name!, args: {} }, hands, [])).error), /cannot do this|nothing to look at/, name);
@@ -70,23 +69,7 @@ test('works without anything known about the family', () => {
 
 // ---- The route
 
-async function server(t: TestContext, ...answers: (object | Error)[]) {
-  const given: GenerateContentParameters[] = [];
-  const ai = { models: { generateContent: async (params: GenerateContentParameters) => {
-    given.push(params);
-    const next = answers.shift();
-    if (next instanceof Error) throw next;
-    return next;
-  } } };
-  const app = express().use(express.json()).post('/agent', agentRoute(ai as never));
-  const listening = app.listen(0);
-  t.after(() => listening.close());
-  const post = (body: unknown) => fetch(`http://127.0.0.1:${(listening.address() as AddressInfo).port}/agent`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  return { given, post };
-}
-const turn = (...parts: object[]) => ({ candidates: [{ content: { role: 'model', parts } }] });
+const server = (t: TestContext, ...answers: (object | Error)[]) => serve(t, agentRoute, ...answers);
 
 test('gives back the model’s turn untouched, signature included', async t => {
   const parts = [{ functionCall: { name: 'mark_done', args: { reminder_id: 'r1' } }, thoughtSignature: 'c2ln' }];

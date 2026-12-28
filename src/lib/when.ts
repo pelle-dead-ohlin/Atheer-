@@ -40,6 +40,14 @@ export function ago(iso: string, now: Date, lang: Lang): string {
 export const dayName = (date: string, lang: Lang) =>
   dateWords(new Date(`${date}T12:00:00`), lang, { weekday: lang === 'ar' ? 'long' : 'short', day: 'numeric', month: 'short' });
 
+/** "30 Dec 2026", for paper, which is kept for longer */
+export const fullDay = (date: string, lang: Lang) =>
+  dateWords(new Date(`${date}T12:00:00`), lang, { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** "Wed", or its usual one letter in Arabic, for the head of a column */
+export const shortDay = (date: string, lang: Lang) =>
+  new Intl.DateTimeFormat(LOCALE[lang], { weekday: lang === 'ar' ? 'narrow' : 'short' }).format(new Date(`${date}T12:00:00`));
+
 /** "350 m", "2.1 km". Below a kilometre in steps of 10 m, because phones can't place themselves better. */
 export function distance(km: number, lang: Lang): string {
   const metres = Math.max(10, Math.round(km * 100) * 10);

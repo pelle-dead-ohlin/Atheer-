@@ -51,3 +51,13 @@ export function useLanguage() {
   if (!language) throw new Error('useLanguage must be used within LanguageProvider');
   return language;
 }
+
+/** Everything inside is in this language, whichever one the screen is in */
+export function InLanguage({ lang, children }: { lang: Lang; children: ReactNode }) {
+  const outside = useLanguage();
+  return (
+    <LanguageContext.Provider value={{ ...outside, lang, w: WORDS[lang] }}>
+      <div lang={lang} dir={WORDS[lang].dir}>{children}</div>
+    </LanguageContext.Provider>
+  );
+}

@@ -1,6 +1,6 @@
 import type { NewReminder } from './actions';
 import type { Call, Outcome } from './agent';
-import { addDays, canMarkDone, CareClock, ReminderView } from './care';
+import { addDays, canMarkDone, CareClock, firstDay, ReminderView } from './care';
 import type { Line } from './checkin';
 
 // What Atheer can do, and what it may not. The model only knows these by name (server/agent.ts describes them to it).
@@ -24,7 +24,7 @@ export interface Done {
 }
 
 /** What Atheer looks at, one at a time, when it needs it for an answer. It starts with nothing but a name, the day and the time. */
-export type Look = 'schedule' | 'notes' | 'family';
+export type Look = 'schedule' | 'notes' | 'week' | 'family';
 
 /** What Atheer can reach. Every save resolves once it has arrived. What this person can't do is left out. */
 export interface Hands {
@@ -83,8 +83,7 @@ export async function act({ name, args }: Call, hands: Hands, done: Done[]): Pro
       if (!title) return no('Ask what the reminder is for.');
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return no('Ask at what time. Then give it as HH:mm.');
 
-      const next = time >= clock.time ? clock.date : addDays(clock.date, 1);
-      const day = repeat === 'once' && wanted ? wanted : next;
+      const day = repeat === 'once' && wanted ? wanted : firstDay(time, clock);
       if (!isDay(day)) return no('That day does not exist. Ask which day.');
       if (day < clock.date || (day === clock.date && time < clock.time)) return no('That moment has already passed. Ask which day they mean.');
       const same = hands.reminders.some(r => r.title.trim().toLowerCase() === title.toLowerCase() && r.time === time

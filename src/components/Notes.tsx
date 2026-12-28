@@ -9,7 +9,7 @@ import { Button, Dialog, field, Said } from './ui';
 
 // How the person being cared for is doing, in their own words and the family's.
 
-function author(log: HealthLog, members: UserProfile[], me: string, w: Words) {
+export function author(log: HealthLog, members: UserProfile[], me: string, w: Words) {
   const uid = log.authorId || (isSelfLog(log) ? log.elderlyId : '');
   if (uid === me) return line(w, w.you);
   return members.find(m => m.uid === uid)?.displayName || (uid ? w.someone : w.familyNote);

@@ -7,6 +7,7 @@ import firebaseConfig from "./firebase-applet-config.json";
 import { agentRoute } from "./server/agent";
 import { limitPerUser, requireUser } from "./server/auth";
 import { pushRoutes } from "./server/push";
+import { weekRoute } from "./server/week";
 
 dotenv.config();
 
@@ -46,6 +47,7 @@ app.use("/api/gemini", requireUser(firebaseConfig.projectId), limitPerUser(40, 6
 app.use("/api/push", requireUser(firebaseConfig.projectId), limitPerUser(60, 1000), pushRoutes(process.env.GEMINI_API_KEY));
 
 app.post("/api/gemini/agent", agentRoute(ai));
+app.post("/api/gemini/week", weekRoute(ai));
 
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_CONTEXT_CHARS = 20000;

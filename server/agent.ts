@@ -1,12 +1,12 @@
 import type { RequestHandler } from "express";
-import { Content, FunctionDeclaration, GenerateContentResponse, GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
+import { Content, FunctionDeclaration, ThinkingLevel, Type } from "@google/genai";
+import { askGemini, Gemini } from "./gemini";
 
 // The model's side of Atheer: what it is told, which tools it may ask for, and one turn of the conversation.
 // It has no access to the family's data. It starts with a name, the day and the time, and has to ask for everything
 // else. The page looks things up and does what it asks for, as the person who is signed in (src/lib/tools.ts), and
 // sends back what came of it.
 
-const MODEL = "gemini-3-flash-preview";
 const MAX_QUESTION_CHARS = 2000;
 const MAX_TURNS = 60;
 
@@ -34,6 +34,7 @@ export function toolsFor({ user, checkIn }: AgentContext): FunctionDeclaration[]
   return [
     tool("read_schedule", "Shows the schedule of the person being cared for: every reminder with its id, time, and whether it was marked as done today. Look here before mark_done, and before you say anything about medicines, appointments or the day."),
     tool("read_notes", "Shows the latest notes about how the person being cared for is, in their own words and the family's."),
+    tool("read_week", "Shows the seven days before today: for each medicine how often it was marked as done, how often late and on which days not at all, and how many daily check-ins were answered."),
     tool("read_family", "Shows who is in the family, by name."),
     tool("add_reminder", "Puts a new reminder in the schedule of the person being cared for.", {
       title: text("What it is for, short, in the language they used. For example: Blood pressure tablet"),
@@ -146,35 +147,22 @@ const signed = (contents: Content[]): Content[] => contents.map(turn => {
   return { ...turn, parts: turn.parts!.map((p, i) => (i === first ? { ...p, thoughtSignature: "skip_thought_signature_validator" } : p)) };
 });
 
-const BUSY = [500, 503];
-
 /** One turn of the conversation: what Atheer says, or which tools it wants used. */
-export function agentRoute(ai: Pick<GoogleGenAI, "models">): RequestHandler {
-  return async (req, res) => {
-    const contents = conversation(req.body), context: AgentContext = req.body?.context || {};
-    if (!contents) return res.status(400).json({ error: "The conversation is missing or not valid" });
+export const agentRoute = (ai: Gemini): RequestHandler => async (req, res) => {
+  const contents = conversation(req.body), context: AgentContext = req.body?.context || {};
+  if (!contents) return res.status(400).json({ error: "The conversation is missing or not valid" });
 
-    for (let tries = 1; tries <= 2; tries++) {
-      let answer: GenerateContentResponse;
-      try {
-        answer = await ai.models.generateContent({
-          model: MODEL,
-          contents: signed(contents),
-          config: {
-            systemInstruction: instructions(context),
-            tools: [{ functionDeclarations: toolsFor(context) }],
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, // someone is waiting for the answer
-          },
-        });
-      } catch (error: any) {
-        console.error("Gemini Agent Error:", error);
-        if (BUSY.includes(error?.status)) continue;
-        break;
-      }
-      const content = answer.candidates?.[0]?.content;
-      if (content?.parts?.length) return res.json({ content });
-      console.error("Gemini Agent: nothing usable in the answer:", answer.candidates?.[0]?.finishReason);
-    }
-    res.status(502).json({ error: "The AI did not answer" });
-  };
-}
+  const content = await askGemini(ai, "Agent", {
+    contents: signed(contents),
+    config: {
+      systemInstruction: instructions(context),
+      tools: [{ functionDeclarations: toolsFor(context) }],
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, // someone is waiting for the answer
+    },
+  }, answer => {
+    const said = answer.candidates?.[0]?.content;
+    return said?.parts?.length ? said : undefined;
+  });
+  if (!content) return res.status(502).json({ error: "The AI did not answer" });
+  res.json({ content });
+};

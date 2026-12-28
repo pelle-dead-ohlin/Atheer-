@@ -7,12 +7,15 @@ import { useLiveLocation } from '../hooks/useLiveLocation';
 import { usePhone } from '../hooks/usePhone';
 import { useReminderAlarm } from '../hooks/useReminderAlarm';
 import { useVoice } from '../hooks/useVoice';
+import { useWeek, WeekView } from '../hooks/useWeek';
 import {
-  addHealthLog, addReminder, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteHealthLog, deleteReminder, EMERGENCY_CALLS, moveReminder, sendMessage, undoReminder,
+  addHealthLog, addReminder, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteHealthLog, deleteReminder, EMERGENCY_CALLS, keepTime, moveCheckIn,
+  moveReminder, removeReminder, sendMessage, undoReminder,
 } from '../lib/actions';
-import { careClock, deviceTimeZone, needsSomeone, Person, ReminderView, viewReminders, whereEveryoneIs } from '../lib/care';
+import { addDays, careClock, deviceTimeZone, needsSomeone, Person, ReminderView, viewReminders, whereEveryoneIs } from '../lib/care';
+import { weekOf } from '../lib/doses';
 import { useLanguage } from '../lib/language';
-import { family as familyNames, notes, schedule } from '../lib/looks';
+import * as looks from '../lib/looks';
 import { chime, clearNotifications, showNotification, speak } from '../lib/notify';
 import { disconnectPhone, needsHomeScreen } from '../lib/push';
 import { EmergencyAlert, HealthLog, UserProfile, UserRole } from '../types';
@@ -31,8 +34,9 @@ import ReminderForm from './ReminderForm';
 import { ReminderActions } from './Schedule';
 import { Initial } from './ui';
 import VoiceAssistant from './VoiceAssistant';
+import { WeekActions, WeekPanel } from './Week';
 
-type PanelName = 'chat' | 'talk' | 'write' | 'checkIn' | 'family' | 'map' | 'notes' | 'note' | 'add';
+type PanelName = 'chat' | 'talk' | 'write' | 'checkIn' | 'family' | 'map' | 'notes' | 'note' | 'add' | 'week';
 
 /** What both home screens are drawn from */
 export interface HomeProps {
@@ -45,6 +49,9 @@ export interface HomeProps {
   logs: HealthLog[];
   alerts: EmergencyAlert[];
   loaded: boolean;
+  /** The days that have passed */
+  week: WeekView;
+  weekActions: WeekActions;
   now: Date;
   location: ReturnType<typeof useLiveLocation>;
   actions: ReminderActions;
@@ -65,7 +72,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   const { ask, save, tell } = useAsk();
   const now = useNow();
   const location = useLiveLocation(profile);
-  const { family, members, reminders: allReminders, logs: allLogs, alerts, loaded } = useFamily(profile.familyId);
+  const { family, members, reminders: allReminders, logs: allLogs, alerts, loaded, logsLoaded } = useFamily(profile.familyId);
   const [panel, setPanel] = useState<{ name: PanelName; openedAt: number } | null>(null);
   const [chosen, setChosen] = useState('');
 
@@ -76,8 +83,9 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   const zone = isElderly ? deviceTimeZone() : caredFor?.preferences?.timeZone;
   const clock = careClock(now, zone);
   // A family can have two elderly people: never show, or sound, one person's medicine as the other's
-  const reminders = viewReminders(allReminders.filter(r => r.elderlyId === caredFor?.uid), clock, zone);
-  const logs = allLogs.filter(l => l.elderlyId === caredFor?.uid);
+  const theirs = allReminders.filter(r => r.elderlyId === caredFor?.uid), theirLogs = allLogs.filter(l => l.elderlyId === caredFor?.uid);
+  const reminders = viewReminders(theirs, clock, zone);
+  const logs = theirLogs.filter(l => l.type !== 'weekly');
   const people = whereEveryoneIs(isElderly && !members.length ? [profile] : members, location.liveLocations, alerts, now, profile.uid);
 
   const open = (name: PanelName) => setPanel({ name, openedAt: Date.now() });
@@ -94,15 +102,21 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
       if (sameTap()) return;
       lastDone.current = Date.now();
       if (r.asks && isElderly) return checkIn.ask();
-      save(() => completeReminder(profile, r.id, r.day), w.fail.done);
+      save(() => completeReminder(profile, r), w.fail.done);
     },
-    undo: r => { if (!sameTap()) save(() => undoReminder(profile.familyId, r.id), w.fail.undo); },
+    undo: r => { if (!sameTap()) save(() => undoReminder(profile.familyId, r), w.fail.undo); },
     remove: async r => {
-      if (await ask(w.removeAsk(r.title), w.removeYes)) save(() => deleteReminder(profile.familyId, r.id), w.fail.remove);
+      if (await ask(`${w.removeAsk(r.title)}${r.type === 'medication' && r.history ? ` ${w.removeKeeps}` : ''}`, w.removeYes)) save(() => removeReminder(profile.familyId, r, clock.date), w.fail.remove);
     },
   };
 
   const things = reminders.filter(r => !r.asks); // a check-in doesn't ring: Atheer asks
+  const week = useWeek({ profile, elderlyId: isElderly ? undefined : caredFor?.uid, reminders: theirs, logs: theirLogs, loaded: loaded && logsLoaded, today: clock.date, zone });
+  const weekActions: WeekActions = {
+    move: (r, time) => save(() => moveReminder(profile.familyId, r, time), w.fail.save),
+    keep: r => save(() => keepTime(profile.familyId, r, clock.date), w.fail.save),
+  };
+
   const alarm = useReminderAlarm(isElderly ? things : [], now);
   const waiting = [...alarm.ringing, ...needsSomeone(things).filter(r => !alarm.ringing.includes(r))];
   useEffect(() => { if (alarm.rangAt) window.scrollTo({ top: 0 }); }, [alarm.rangAt]);
@@ -168,14 +182,19 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
     hands: {
       clock,
       reminders,
-      look: { schedule: () => schedule(reminders), notes: () => notes(logs, zone), family: () => familyNames(members) },
+      look: {
+        schedule: () => looks.schedule(reminders),
+        notes: () => looks.notes(logs, zone),
+        week: () => looks.week(weekOf(theirs, clock.date, zone), weekOf(theirs, addDays(clock.date, -7), zone)),
+        family: () => looks.family(members),
+      },
       addReminder: caredFor && (async r => {
-        const added = await addReminder(familyId, caredFor.uid, r);
+        const added = await addReminder(familyId, caredFor.uid, r, clock);
         return () => deleteReminder(familyId, added.id);
       }),
       markDone: async r => {
-        await completeReminder(profile, r.id, r.day);
-        return () => undoReminder(familyId, r.id);
+        await completeReminder(profile, r);
+        return () => undoReminder(familyId, r);
       },
       sendMessage: members.length > 1 ? text => sendMessage(profile, members, text, 'atheer') : undefined,
       addNote: !isElderly && caredFor ? async text => (await addFamilyNote(text)).undo : undefined,
@@ -198,8 +217,8 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   /** On the family's screens: at what time Atheer asks, or null for not at all */
   const setCheckIn = async (time: string | null) => {
     const now = reminders.find(r => r.asks), title = time ? w.checkIn.title(Number(time.slice(0, 2))) : '';
-    if (time && now) await moveReminder(familyId, now, time, title);
-    else if (time) await addReminder(familyId, caredFor!.uid, { title, time, type: 'check-in', repeat: 'daily', asks: true });
+    if (time && now) await moveCheckIn(familyId, now, time, title);
+    else if (time) await addReminder(familyId, caredFor!.uid, { title, time, type: 'check-in', repeat: 'daily', asks: true }, clock);
     else if (now) await deleteReminder(familyId, now.id);
   };
 
@@ -213,7 +232,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
 
   const familyTitle = isElderly || !caredFor ? w.myFamily : w.familyOf(caredFor.displayName);
   const home: HomeProps = {
-    profile, caredFor, members, people, reminders, logs, alerts, loaded, now, location, actions, familyTitle, open, talk,
+    profile, caredFor, members, people, reminders, logs, alerts, loaded, week, weekActions, now, location, actions, familyTitle, open, talk,
     avatar: (
       <button type="button" aria-label={familyTitle} title={familyTitle} onClick={() => open('family')} className="shrink-0 rounded-full">
         <Initial name={profile.displayName} className="size-[46px] border-olive! bg-olive! font-sans! t-18 font-semibold! text-on-olive!" />
@@ -244,6 +263,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
       )}
       {panel?.name === 'map' && <MapPanel {...shared} people={people} caredFor={caredFor?.uid} location={location} />}
       {panel?.name === 'notes' && <NotesPanel {...shared} logs={logs} members={members} me={profile.uid} />}
+      {panel?.name === 'week' && caredFor && <WeekPanel {...shared} key={caredFor.uid} view={week} actions={weekActions} person={caredFor} members={members} zone={zone} />}
       {panel?.name === 'family' && (
         <FamilyPanel
           {...shared} title={familyTitle} familyId={profile.familyId} family={family} people={people} sharing={location.isActive} onSignOut={leave}
@@ -251,7 +271,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
         />
       )}
       {panel?.name === 'add' && caredFor && (
-        <ReminderForm today={clock.date} forName={isElderly ? undefined : caredFor.displayName} onAdd={r => addReminder(profile.familyId, caredFor.uid, r)} onClose={close} />
+        <ReminderForm today={clock.date} forName={isElderly ? undefined : caredFor.displayName} onAdd={r => addReminder(profile.familyId, caredFor.uid, r, clock)} onClose={close} />
       )}
       {panel?.name === 'note' && caredFor && <NoteForm onSave={addFamilyNote} onClose={close} />}
 
