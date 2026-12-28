@@ -1,16 +1,17 @@
-import { resolveAlert } from '../lib/actions';
+import { Bell } from 'lucide-react';
+import { resolveAlert, setGoing } from '../lib/actions';
 import { needsSomeone, todayProgress } from '../lib/care';
 import { useLanguage } from '../lib/language';
 import { EmergencyAlert, UserProfile } from '../types';
 import { useAsk } from './Ask';
-import { AlertCard, helpTitle } from './EmergencyPanel';
+import { AlertCard, Coming, helpTitle } from './EmergencyPanel';
 import { FamilyRow } from './FamilyPanel';
 import { BottomBar, column, Header, Trio, useWide } from './Frame';
 import { HomeProps } from './Home';
 import { MapCard, useNearest } from './MapCoordination';
 import { NoteList } from './Notes';
 import Schedule from './Schedule';
-import { AddButton, Button, Card, field, Heading, Status, TextButton } from './ui';
+import { AddButton, box, Button, Card, field, Heading, Status, TextButton } from './ui';
 
 function CallForHelp({ alert, small, home }: { alert: EmergencyAlert; small: boolean; home: HomeProps }) {
   const { w } = useLanguage();
@@ -20,17 +21,23 @@ function CallForHelp({ alert, small, home }: { alert: EmergencyAlert; small: boo
     <AlertCard
       alert={alert} small={small} now={home.now} title={helpTitle(w, alert, home.members)}
       closest={useNearest(home.people, person)?.text} place={person?.at || alert.location}
+      going={home.profile.uid in (alert.going || {})}
+      onGoing={going => save(() => setGoing(home.profile, alert.id, going), w.fail.save)}
       onClear={() => save(() => resolveAlert(home.profile, alert.id), w.fail.clear)}
-    />
+    >
+      <Coming alert={alert} people={home.people} className="mt-2 t-18" />
+    </AlertCard>
   );
 }
 
 /** A family member's screen: what needs someone, the day, the map and the notes. */
-export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
+export default function FamilyHome({ home, elders, onCareFor, zoneNote, turnOnAlerts }: {
   home: HomeProps;
   elders: UserProfile[];
   onCareFor: (uid: string) => void;
   zoneNote?: string;
+  /** Left out once they are on, on this device */
+  turnOnAlerts?: () => void;
 }) {
   const { w } = useLanguage();
   const wide = useWide();
@@ -59,6 +66,16 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
   );
 
   const calls = alerts.map((alert, i) => <CallForHelp key={alert.id} alert={alert} small={i > 0} home={home} />);
+  // Without this nobody hears a call for help, so it is not hidden in the family panel
+  const quiet = turnOnAlerts && (
+    <button type="button" onClick={turnOnAlerts} className={`${box} flex w-full items-center gap-3.5 px-4.5 py-4 text-start`}>
+      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-olive text-on-olive"><Bell aria-hidden className="size-5.5" /></span>
+      <span>
+        <span className="block t-18 snug font-semibold">{w.alertsOn}</span>{' '}
+        <span className="block t-16 snug text-soft">{w.alertsOnText}</span>
+      </span>
+    </button>
+  );
   const day = caredFor ? <Schedule key={caredFor.uid} reminders={reminders} name={caredFor.displayName} me={profile.displayName} wide={wide} note={zoneNote} actions={home.actions} /> : (
     <div className={wide ? '' : 'pb-2'}>
       <h2 className="serif-24">{w.nobodyYet}</h2>
@@ -84,6 +101,7 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
       <main className={`${column} flex flex-1 flex-col gap-4.5 pt-5 pb-6.5`}>
         {overview}
         {calls}
+        {quiet}
         <Card className="px-4.5 pt-4 pb-2">{day}</Card>
         {map}
         {notes && <Card className="px-4.5 pt-4 pb-2.5">{notes}</Card>}
@@ -102,6 +120,7 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote }: {
         <div className="flex flex-1">
           <div className="flex min-w-0 flex-[1_1_17.5rem] flex-col gap-7 ps-8 pe-6.5 pt-7">
             {overview}
+            {quiet}
             {notes && <section>{notes}</section>}
             <div className="sticky bottom-0 mt-auto bg-ground pt-2.5 pb-5.5">{trio}</div>
           </div>

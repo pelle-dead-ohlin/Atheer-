@@ -3,6 +3,7 @@ import { useDeviceAlerts, useNow } from '../hooks/useDeviceAlerts';
 import { useFamily } from '../hooks/useFamily';
 import { useHelpCall } from '../hooks/useHelpCall';
 import { useLiveLocation } from '../hooks/useLiveLocation';
+import { usePhone } from '../hooks/usePhone';
 import { useReminderAlarm } from '../hooks/useReminderAlarm';
 import { useVoice } from '../hooks/useVoice';
 import {
@@ -10,11 +11,12 @@ import {
 } from '../lib/actions';
 import { careClock, deviceTimeZone, needsSomeone, Person, ReminderView, viewReminders, whereEveryoneIs } from '../lib/care';
 import { useLanguage } from '../lib/language';
-import { chime, showNotification } from '../lib/notify';
+import { chime, showNotification, speak } from '../lib/notify';
+import { disconnectPhone, needsHomeScreen } from '../lib/push';
 import { EmergencyAlert, HealthLog, UserProfile, UserRole } from '../types';
 import { useAsk } from './Ask';
 import ElderHome from './ElderHome';
-import HelpDialog, { helpTitle } from './EmergencyPanel';
+import HelpDialog, { Coming, helpTitle } from './EmergencyPanel';
 import FamilyChat from './FamilyChat';
 import FamilyHome from './FamilyHome';
 import FamilyPanel from './FamilyPanel';
@@ -57,7 +59,7 @@ const DOUBLE_TAP_MS = 600;
 export default function Home({ profile, deviceAlerts }: { profile: UserProfile; deviceAlerts: ReturnType<typeof useDeviceAlerts> }) {
   const { signOut, updateProfile } = useFirebase();
   const { w } = useLanguage();
-  const { ask, save } = useAsk();
+  const { ask, save, tell } = useAsk();
   const now = useNow();
   const location = useLiveLocation(profile);
   const { family, members, reminders: allReminders, logs: allLogs, alerts, loaded } = useFamily(profile.familyId);
@@ -104,12 +106,12 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   // The elderly person's device decides which time zone reminder times are in
   useEffect(() => {
     if (!isElderly || profile.preferences?.timeZone === deviceTimeZone()) return;
-    updateProfile({ preferences: { ...profile.preferences, timeZone: deviceTimeZone() } })
+    updateProfile({ preferences: { timeZone: deviceTimeZone() } })
       .catch(err => console.error('Could not save time zone:', err));
   }, [profile, isElderly]);
 
   // ---- Asking for help ----------------------------------------------------------------------------
-  const help = useHelpCall(profile, caredFor?.uid || profile.uid);
+  const help = useHelpCall(profile, caredFor?.uid || profile.uid, members);
   // No number, no call: every call button, and the setting for the number, depends on this
   const number = EMERGENCY_CALLS ? family?.emergencyNumber || DEFAULT_EMERGENCY_NUMBER : undefined;
   const urgent = !isElderly && alerts.length > 0 ? helpTitle(w, alerts[0], members) : undefined;
@@ -126,6 +128,25 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
     }
     window.scrollTo({ top: 0 });
   }, [alerts, loaded]);
+
+  // Whoever needs help may not be able to see the screen: say it out loud when someone is coming
+  const mine = alerts.filter(a => isElderly && (a.raisedBy || a.elderlyId) === profile.uid);
+  const coming = mine.flatMap(a => Object.entries(a.going || {}).map(([uid, { name }]) => ({ key: `${a.id} ${uid}`, name })));
+  const told = useRef(new Set<string>());
+  useEffect(() => {
+    for (const { key, name } of coming.filter(c => !told.current.has(c.key))) {
+      told.current.add(key);
+      chime();
+      speak(w.going(name));
+    }
+  }, [coming.map(c => c.key).join()]);
+
+  // ---- This device ----------------------------------------------------------------------------------
+  const reach = usePhone(profile, deviceAlerts);
+  const turnOnAlerts = async () => {
+    await deviceAlerts.enable();
+    if (needsHomeScreen()) tell(w.reach.homeScreen);
+  };
 
   // ---- Talking to Atheer ----------------------------------------------------------------------------
   const { familyId } = profile;
@@ -155,7 +176,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
         await completeReminder(profile, r.id, r.day);
         return () => undoReminder(familyId, r.id);
       },
-      sendMessage: members.length > 1 ? text => sendMessage(profile, text, 'atheer') : undefined,
+      sendMessage: members.length > 1 ? text => sendMessage(profile, members, text, 'atheer') : undefined,
       addNote: !isElderly && caredFor ? addFamilyNote : undefined,
     },
     keepWords: isElderly ? text => addNote(profile.uid, text) : undefined,
@@ -164,8 +185,8 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   const talk = () => { open('talk'); voice.start(); }; // started inside the tap, or browsers don't allow the sound
 
   const leave = async () => {
-    // Without a connection the location can't be switched off, but signing out has to work
-    await Promise.race([location.stop(), new Promise(done => setTimeout(done, 4000))]);
+    // Without a connection these can't be switched off, but signing out has to work
+    await Promise.race([Promise.all([location.stop(), disconnectPhone(profile.uid)]), new Promise(done => setTimeout(done, 4000))]);
     await signOut();
   };
 
@@ -187,9 +208,14 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
     <>
       {isElderly
         ? <ElderHome home={home} waiting={waiting} alarm={alarm} deviceAlerts={deviceAlerts} onHelp={help.ask} />
-        : <FamilyHome home={home} elders={elders} onCareFor={setChosen} zoneNote={caredFor && zone && clock.time !== careClock(now).time ? w.localTime(caredFor.displayName, clock.time) : undefined} />}
+        : (
+          <FamilyHome
+            home={home} elders={elders} onCareFor={setChosen} turnOnAlerts={deviceAlerts.enabled ? undefined : turnOnAlerts}
+            zoneNote={caredFor && zone && clock.time !== careClock(now).time ? w.localTime(caredFor.displayName, clock.time) : undefined}
+          />
+        )}
 
-      {panel?.name === 'chat' && <FamilyChat {...shared} profile={profile} />}
+      {panel?.name === 'chat' && <FamilyChat {...shared} profile={profile} members={members} />}
       {(panel?.name === 'talk' || panel?.name === 'write') && (
         <VoiceAssistant {...shared} voice={voice} asks={panel.name === 'write' ? w.feel : undefined} profile={profile} members={members} onClose={() => { voice.close(); close(); }} />
       )}
@@ -198,7 +224,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
       {panel?.name === 'family' && (
         <FamilyPanel
           {...shared} title={familyTitle} familyId={profile.familyId} family={family} people={people} sharing={location.isActive} onSignOut={leave}
-          sound={isElderly ? undefined : { on: deviceAlerts.enabled && deviceAlerts.soundOn, turnOn: deviceAlerts.enable }}
+          sound={isElderly ? undefined : { on: deviceAlerts.enabled && deviceAlerts.soundOn && deviceAlerts.permission !== 'default', reach, turnOn: turnOnAlerts }}
         />
       )}
       {panel?.name === 'add' && caredFor && (
@@ -211,7 +237,9 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
         <ReminderAlerts {...card} onHelp={help.ask} onHide={() => setHiddenAt(Date.now())} />
       )}
       {help.state && (
-        <HelpDialog state={help.state} number={number} onAlert={() => help.send('manual_sos')} onCall={() => help.send('emergency_services')} onAgain={help.again} onClose={help.close} />
+        <HelpDialog state={help.state} number={number} reached={help.reached} onAlert={() => help.send('manual_sos')} onCall={() => help.send('emergency_services')} onAgain={help.again} onClose={help.close}>
+          {mine.map(a => <Coming key={a.id} alert={a} people={people} className="mb-2 t-22" />)}
+        </HelpDialog>
       )}
     </>
   );

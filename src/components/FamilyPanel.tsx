@@ -3,6 +3,7 @@ import { ChevronRight, LogOut } from 'lucide-react';
 import { DEFAULT_EMERGENCY_NUMBER, EMERGENCY_CALLS, replaceFamilyCode, updateFamily } from '../lib/actions';
 import { Person } from '../lib/care';
 import { useLanguage } from '../lib/language';
+import { Reach } from '../lib/push';
 import { ago } from '../lib/when';
 import { line } from '../lib/words';
 import { Family } from '../types';
@@ -94,7 +95,7 @@ function EmergencyNumber({ familyId, number }: { familyId: string; number: strin
   );
 }
 
-/** Who is in the family, its code, this device's alert sound, and signing out. */
+/** Who is in the family, its code, this device's alerts, and signing out. */
 export default function FamilyPanel({ title, familyId, family, people, sharing, now, sound, urgent, onSignOut, onClose }: {
   title: string;
   familyId: string;
@@ -104,7 +105,7 @@ export default function FamilyPanel({ title, familyId, family, people, sharing, 
   sharing: boolean;
   now: Date;
   /** Left out for the elderly person, whose reminders have their own switch */
-  sound?: { on: boolean; turnOn: () => void };
+  sound?: { on: boolean; reach: Reach; turnOn: () => void };
   urgent?: string;
   onSignOut: () => void;
   onClose: () => void;
@@ -131,8 +132,8 @@ export default function FamilyPanel({ title, familyId, family, people, sharing, 
         {sound && (
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex-[1_1_10.6rem]"><Words title={w.sound}>{w.soundText}</Words></div>
-              {sound.on ? <p className="t-17 font-semibold">{w.on}</p> : <Button tone="quiet" size="small" onClick={sound.turnOn}>{w.turnOn}</Button>}
+              <div className="flex-[1_1_10.6rem]"><Words title={w.sound}>{sound.on ? w.reach[sound.reach] : w.soundText}</Words></div>
+              {!sound.on && <Button tone="quiet" size="small" onClick={sound.turnOn}>{w.turnOn}</Button>}
             </div>
           </Card>
         )}

@@ -3,6 +3,7 @@ import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestor
 import { Send } from 'lucide-react';
 import { sendMessage } from '../lib/actions';
 import { useLanguage } from '../lib/language';
+import { clearNotifications } from '../lib/notify';
 import { when } from '../lib/when';
 import { line } from '../lib/words';
 import { Message, UserProfile } from '../types';
@@ -15,7 +16,7 @@ const NEWEST = 50;
 // On a phone the keyboard would come up over the messages, and many only open the chat to read
 const hasMouse = matchMedia('(pointer: fine)');
 
-export default function FamilyChat({ profile, now, urgent, onClose }: { profile: UserProfile; now: Date; urgent?: string; onClose: () => void }) {
+export default function FamilyChat({ profile, members, now, urgent, onClose }: { profile: UserProfile; members: UserProfile[]; now: Date; urgent?: string; onClose: () => void }) {
   const { w, lang } = useLanguage();
   const { tell } = useAsk();
   const id = useId();
@@ -32,6 +33,7 @@ export default function FamilyChat({ profile, now, urgent, onClose }: { profile:
 
   const newest = messages?.at(-1)?.id;
   useLayoutEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [newest]);
+  useEffect(() => { clearNotifications('chat'); }, [newest]); // it is on screen now
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
@@ -39,7 +41,7 @@ export default function FamilyChat({ profile, now, urgent, onClose }: { profile:
     if (!message) return;
     setText('');
     try {
-      await sendMessage(profile, message);
+      await sendMessage(profile, members, message);
     } catch (err) {
       console.error('Could not send the message:', err);
       setText(now => now || message); // to try again without typing it twice

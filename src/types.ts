@@ -18,7 +18,15 @@ export interface UserProfile {
   preferences?: {
     language?: string;
     timeZone?: string; // set by the elderly person's device; reminder times are in this zone
+    phones?: Record<string, Phone>; // the devices this person gets notifications on, by an id of their own
   };
+}
+
+/** Where a browser's push service finds one device, also while Atheer is closed on it */
+export interface Phone {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  lang: string; // of its screen
 }
 
 export interface Family {
@@ -68,6 +76,7 @@ export interface EmergencyAlert {
   notifiedMemberId?: string;
   raisedBy?: string;
   location?: { lat: number; lng: number; updatedAt: string };
+  going?: Record<string, { name: string; at: string }>; // who is on the way, by uid
   resolvedByName?: string;
   resolvedAt?: string;
   timestamp: string;

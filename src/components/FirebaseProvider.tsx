@@ -94,7 +94,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     if (!user) return;
     const docRef = doc(db, 'profiles', user.uid);
     await setDoc(docRef, updates, { merge: true });
-    setProfile(prev => ({ ...(prev || {}), ...updates } as UserProfile));
+    setProfile(prev => ({ ...prev, ...updates, preferences: { ...prev?.preferences, ...updates.preferences } }) as UserProfile);
   };
 
   return (

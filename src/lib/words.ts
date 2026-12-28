@@ -100,6 +100,9 @@ const en = {
   openMaps: 'Open location in Maps', clearAlert: 'Clear alert', clearing: 'Clearing…',
   helpNote: 'Everyone in the family sees this until someone clears it.',
   helpNeeded: 'Atheer: help needed', see: 'See',
+  helpAnswer: 'Tap to open Atheer and answer.', // on a phone where it is closed
+  goingButton: 'I’m on my way', notGoing: 'I can’t go after all', youGoing: 'You are on the way.',
+  going: (name: string, far?: string) => `${own(name)} is on the way${far ? `, ${far} away` : ''}.`,
 
   assist: 'I need assistance',
   helpAsk: 'Ask your family for help?', alertFamily: 'Alert family',
@@ -109,12 +112,21 @@ const en = {
   call: (number: string) => `Call ${own(number)}`, ifNothing: (number: string) => `If nothing opens, dial ${own(number)} on any phone.`,
   sending: 'Alerting your family…',
   alertSent: 'Alert sent', alertSentText: 'Your family sees it when they have Atheer open, so phone them too if you need them now.',
+  alertReached: (names: string) => `Sent to the phones of ${own(names)}. Phone them too if nobody answers.`,
   alertFailed: 'The alert was not sent', alertFailedText: 'Your family could NOT be alerted. Please phone them.', alertAgain: 'Try the alert again',
   myAlert: 'Your family has been alerted', myAlertText: (at: string) => `Sent ${at}. It stays open until a family member clears it.`,
 
   // ---- Family panel
   familyOf: (name: string) => `${own(name)}’s family`, myFamily: 'My family',
-  sound: 'Alert sound', soundText: 'Hear it on this device when someone asks for help.', turnOn: 'Turn on',
+  alertsOn: 'Turn on alerts', alertsOnText: 'Get calls for help and messages on this device, also when Atheer is closed.',
+  sound: 'Alerts', soundText: 'Calls for help and messages on this device.', turnOn: 'Turn on',
+  // What this device gets once they are on
+  reach: {
+    closed: 'On, also when Atheer is closed.',
+    open: 'On while Atheer is open.',
+    homeScreen: 'On while Atheer is open. To get them when it is closed too: tap Share, then “Add to Home Screen”, and open Atheer from there.',
+    blocked: 'On while Atheer is open. This browser blocks notifications. Allow them for Atheer in its settings to get them when it is closed too.',
+  },
   code: 'Family code', codeText: 'Anyone who has the code can join. If you make a new one, the old one stops working.', hidden: 'Hidden',
   copy: 'Copy', copied: 'Copied', newCode: 'Make a new code',
   newCodeAsk: 'Make a new family code? The current one stops working. Everyone already in the family stays.', newCodeYes: 'Make a new code',
@@ -283,6 +295,9 @@ const ar: Words = {
   openMaps: 'فتح الموقع في الخرائط', clearAlert: 'إغلاق التنبيه', clearing: 'جارٍ الإغلاق…',
   helpNote: 'يظهر هذا لكل العائلة حتى يغلقه أحد أفرادها.',
   helpNeeded: 'أثير: طلب مساعدة', see: 'عرض',
+  helpAnswer: 'الرد من داخل أثير.',
+  goingButton: 'أنا في الطريق', notGoing: 'لا يمكنني الذهاب', youGoing: 'أنت في الطريق.',
+  going: (name, far) => `${own(name)} في الطريق${far ? `، على بُعد ${far}` : ''}.`,
 
   assist: 'أحتاج مساعدة',
   helpAsk: 'طلب المساعدة من العائلة؟', alertFamily: 'تنبيه العائلة',
@@ -292,11 +307,19 @@ const ar: Words = {
   call: number => `الاتصال بالرقم ${own(number)}`, ifNothing: number => `إذا لم يُفتح شيء، يمكن طلب الرقم ${own(number)} من أي هاتف.`,
   sending: 'جارٍ تنبيه العائلة…',
   alertSent: 'تم إرسال التنبيه', alertSentText: 'تراه العائلة عندما يكون أثير مفتوحًا لديها، لذلك من الأفضل الاتصال بها أيضًا إذا كانت الحاجة عاجلة.',
+  alertReached: names => `أُرسل إلى هواتف: ${own(names)}. من الأفضل الاتصال أيضًا إذا لم يرد أحد.`,
   alertFailed: 'لم يُرسل التنبيه', alertFailedText: 'تعذر تنبيه العائلة. يرجى الاتصال بها هاتفيًا.', alertAgain: 'إعادة إرسال التنبيه',
   myAlert: 'تم تنبيه العائلة', myAlertText: at => `أُرسل ${at}. يبقى مفتوحًا حتى يغلقه أحد أفراد العائلة.`,
 
   familyOf: name => `عائلة ${own(name)}`, myFamily: 'عائلتي',
-  sound: 'صوت التنبيه', soundText: 'يصدر من هذا الجهاز عند طلب المساعدة.', turnOn: 'تشغيل',
+  alertsOn: 'تشغيل التنبيهات', alertsOnText: 'تصل طلبات المساعدة والرسائل إلى هذا الجهاز، حتى عندما يكون أثير مغلقًا.',
+  sound: 'التنبيهات', soundText: 'طلبات المساعدة والرسائل على هذا الجهاز.', turnOn: 'تشغيل',
+  reach: {
+    closed: 'مفعّلة، حتى عندما يكون أثير مغلقًا.',
+    open: 'مفعّلة ما دام أثير مفتوحًا.',
+    homeScreen: 'مفعّلة ما دام أثير مفتوحًا. لوصولها وهو مغلق أيضًا: زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية»، ثم فتح أثير من هناك.',
+    blocked: 'مفعّلة ما دام أثير مفتوحًا. هذا المتصفح يمنع الإشعارات. يمكن السماح بها لأثير من إعداداته لتصل وهو مغلق أيضًا.',
+  },
   code: 'رمز العائلة', codeText: 'كل من لديه الرمز يمكنه الانضمام. عند إنشاء رمز جديد يتوقف الرمز القديم عن العمل.', hidden: 'مخفي',
   copy: 'نسخ', copied: 'تم النسخ', newCode: 'إنشاء رمز جديد',
   newCodeAsk: 'إنشاء رمز جديد للعائلة؟ سيتوقف الرمز الحالي عن العمل، ويبقى كل من في العائلة.', newCodeYes: 'إنشاء رمز جديد',

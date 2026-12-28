@@ -6,7 +6,7 @@ import { isSelfLog, ReminderView, todayProgress } from '../lib/care';
 import { useLanguage } from '../lib/language';
 import { clockTime, isToday, when } from '../lib/when';
 import { WORDS } from '../lib/words';
-import { MyAlert } from './EmergencyPanel';
+import { Coming, MyAlert } from './EmergencyPanel';
 import { BottomBar, Header, Trio, useWide } from './Frame';
 import { HomeProps } from './Home';
 import { words } from './Notes';
@@ -83,7 +83,9 @@ export default function ElderHome({ home, waiting, alarm, deviceAlerts, onHelp }
 
   const day = (
     <>
-      {mine.map(a => <MyAlert key={a.id}>{w.myAlertText(when(a.timestamp, now, lang))}</MyAlert>)}
+      {mine.map(a => (
+        <MyAlert key={a.id} coming={<Coming alert={a} people={home.people} className="mt-2.5 t-22" />}>{w.myAlertText(when(a.timestamp, now, lang))}</MyAlert>
+      ))}
       {waiting.length > 0 && <section className={amberCard}><NowCard waiting={waiting} alarm={alarm} me={profile.displayName} actions={home.actions} /></section>}
       {!(deviceAlerts.enabled && deviceAlerts.soundOn) && (
         <button type="button" onClick={deviceAlerts.enable} className={`${box} flex w-full items-center gap-4 p-4.5 text-start`}>

@@ -3,6 +3,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../components/FirebaseProvider';
 import { AlertType, Family, Reminder, UserProfile, UserRole } from '../types';
+import { ring } from './push';
 
 /** Off: asking for help alerts the family and phones nobody. Set to true to bring the call button back. */
 export const EMERGENCY_CALLS: boolean = false;
@@ -78,9 +79,10 @@ export const updateFamily = (familyId: string, changes: Partial<Pick<Family, 'em
 
 // ---- Emergency alerts ------------------------------------------------------------
 
-export async function createAlert(profile: UserProfile, type: AlertType, elderlyId: string) {
+/** `saved` resolves once the alert has arrived. */
+export function createAlert(profile: UserProfile, type: AlertType, elderlyId: string): { id: string; saved: Promise<void> } {
   const ref = doc(collection(db, 'families', profile.familyId, 'emergencyAlerts'));
-  await setDoc(ref, {
+  const saved = setDoc(ref, {
     elderlyId,
     familyId: profile.familyId,
     raisedBy: profile.uid,
@@ -88,10 +90,9 @@ export async function createAlert(profile: UserProfile, type: AlertType, elderly
     status: 'active',
     priority: type === 'manual_sos' ? 'high' : 'critical',
     timestamp: new Date().toISOString(),
-  });
-
-  // Add where they are, if the device will say. The alert itself never waits for this.
-  if (profile.role === UserRole.ELDERLY && navigator.geolocation) {
+  }).then(() => {
+    // Add where they are, if the device will say. The alert itself never waits for this.
+    if (profile.role !== UserRole.ELDERLY || !navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         updateDoc(ref, {
@@ -101,8 +102,15 @@ export async function createAlert(profile: UserProfile, type: AlertType, elderly
       err => console.warn('No location for alert:', err.message),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 },
     );
-  }
+  });
+  return { id: ref.id, saved };
 }
+
+/** Tells everyone, and above all the person who needs help, that this person is coming. Or that they can't, after all. */
+export const setGoing = (profile: UserProfile, alertId: string, going: boolean) =>
+  updateDoc(doc(db, 'families', profile.familyId, 'emergencyAlerts', alertId), {
+    [`going.${profile.uid}`]: going ? { name: profile.displayName, at: new Date().toISOString() } : deleteField(),
+  });
 
 export const resolveAlert = (profile: UserProfile, alertId: string) =>
   updateDoc(doc(db, 'families', profile.familyId, 'emergencyAlerts', alertId), {
@@ -165,11 +173,13 @@ export const deleteHealthLog = (familyId: string, logId: string) =>
 // ---- Messages ---------------------------------------------------------------------------
 
 /** `via`: said to Atheer, which passed it on */
-export const sendMessage = (profile: UserProfile, text: string, via?: 'atheer') =>
-  addDoc(collection(db, 'families', profile.familyId, 'messages'), {
+export async function sendMessage(profile: UserProfile, members: UserProfile[], text: string, via?: 'atheer') {
+  await addDoc(collection(db, 'families', profile.familyId, 'messages'), {
     senderId: profile.uid,
     senderName: profile.displayName,
     text,
     ...(via ? { via } : {}),
     timestamp: new Date().toISOString(),
   });
+  ring(members, profile.uid, () => ({ title: profile.displayName, body: text }), { tag: 'chat' }); // the message has arrived, so nobody waits for this
+}

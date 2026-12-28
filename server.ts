@@ -6,12 +6,13 @@ import dotenv from "dotenv";
 import firebaseConfig from "./firebase-applet-config.json";
 import { agentRoute } from "./server/agent";
 import { limitPerUser, requireUser } from "./server/auth";
+import { pushRoutes } from "./server/push";
 
 dotenv.config();
 
 const app = express();
 const PORT = 3000;
-// The page on GitHub Pages sends its AI requests to this server
+// The page on GitHub Pages sends its requests to this server
 const PAGES_ORIGIN = "https://pelle-dead-ohlin.github.io";
 
 app.use(express.json({ limit: "300kb" })); // a whole conversation
@@ -25,7 +26,7 @@ const ai = new GoogleGenAI({
   }
 });
 
-app.use("/api/gemini", (req, res, next) => {
+app.use("/api", (req, res, next) => {
   res.vary("Origin");
   if (req.headers.origin === PAGES_ORIGIN) {
     res.set({
@@ -41,6 +42,8 @@ app.use("/api/gemini", (req, res, next) => {
 
 // API Routes. Only signed-in users may spend the Gemini quota. One question to the agent takes up to four requests.
 app.use("/api/gemini", requireUser(firebaseConfig.projectId), limitPerUser(40, 600));
+
+app.use("/api/push", requireUser(firebaseConfig.projectId), limitPerUser(60, 1000), pushRoutes(process.env.GEMINI_API_KEY));
 
 app.post("/api/gemini/agent", agentRoute(ai));
 
