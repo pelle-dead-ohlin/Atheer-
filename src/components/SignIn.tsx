@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth';
 import { useLanguage } from '../lib/language';
+import { startSample } from '../lib/trySample';
 import { Words } from '../lib/words';
 import { auth, useFirebase } from './FirebaseProvider';
 import { column, Emblem, PlainHeader } from './Frame';
@@ -29,7 +30,7 @@ const CANCELLED = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'];
 
 export default function SignIn() {
   const { signInWithGoogle } = useFirebase();
-  const { w } = useLanguage();
+  const { w, setLang } = useLanguage();
   const [isNew, setIsNew] = useState(false);
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
@@ -66,6 +67,18 @@ export default function SignIn() {
     });
   };
 
+  const [trying, setTrying] = useState<'' | 'busy' | 'failed'>('');
+  const trySample = async () => {
+    setTrying('busy');
+    try {
+      await startSample();
+      setLang('en'); // which is what everything in it was written in
+    } catch (err) {
+      console.error('Could not set up the sample family:', err);
+      setTrying('failed');
+    }
+  };
+
   const label = 'mb-2 block t-17 font-semibold';
   return (
     <div className="flex min-h-dvh flex-col">
@@ -100,6 +113,12 @@ export default function SignIn() {
             <TextButton disabled={busy} onClick={() => { setIsNew(!isNew); quiet(); }}>{isNew ? w.signIn.haveAccount : w.signIn.newAccount}</TextButton>
             {!isNew && <TextButton disabled={busy} onClick={resetPassword}>{w.signIn.forgot}</TextButton>}
           </div>
+        </Card>
+        <Card className="mt-5 px-5 pt-4.5 pb-5 sm:px-7">
+          <h2 className="serif-24">{w.sample.looking}</h2>
+          <p className="mt-1 mb-4 t-17 snug">{w.sample.lookingText}</p>
+          <Button tone="quiet" className="w-full" disabled={busy || trying === 'busy'} onClick={trySample}>{trying === 'busy' ? w.sample.starting : w.sample.start}</Button>
+          <p role="status" className="snug font-semibold text-alert empty:hidden not-empty:mt-3">{trying === 'failed' ? w.sample.failed : ''}</p>
         </Card>
       </main>
     </div>

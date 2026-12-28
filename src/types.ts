@@ -36,6 +36,7 @@ export interface Family {
   members: string[];
   createdAt?: string;
   emergencyNumber?: string;
+  sample?: boolean; // made up, for people who only want to look (src/lib/trySample.ts)
 }
 
 export interface Reminder {

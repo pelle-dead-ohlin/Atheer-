@@ -1,20 +1,25 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth, onAuthStateChanged, User } from 'firebase/auth';
+import { connectAuthEmulator, getAuth, initializeAuth, inMemoryPersistence, onAuthStateChanged, User } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, doc, getDoc, getDocFromServer, setDoc } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { UserProfile } from '../types';
 
-const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-// CRITICAL: The app will break without firestoreDatabaseId
-export const db = getFirestore(app, (firebaseConfig as any).firestoreDatabaseId);
+/** With a name: apart from whoever is signed in on this page, and forgotten when it closes. */
+export function openFirebase(name?: string) {
+  const app = initializeApp(firebaseConfig, name);
+  const auth = name ? initializeAuth(app, { persistence: inMemoryPersistence }) : getAuth(app);
+  // CRITICAL: The app will break without firestoreDatabaseId
+  const db = getFirestore(app, (firebaseConfig as any).firestoreDatabaseId);
 
-// Local testing only: `VITE_USE_EMULATORS=true npm run dev` with the Firebase emulators running
-if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === 'true') {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  // Local testing only: `VITE_USE_EMULATORS=true npm run dev` with the Firebase emulators running
+  if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === 'true') {
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  }
+  return { app, auth, db };
 }
+export const { auth, db } = openFirebase();
 
 // Connection Validation
 async function testConnection() {

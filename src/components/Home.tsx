@@ -18,6 +18,7 @@ import { useLanguage } from '../lib/language';
 import * as looks from '../lib/looks';
 import { chime, clearNotifications, showNotification, speak } from '../lib/notify';
 import { disconnectPhone, needsHomeScreen } from '../lib/push';
+import { inSample, leaveSample } from '../lib/trySample';
 import { EmergencyAlert, HealthLog, UserProfile, UserRole } from '../types';
 import { useAsk } from './Ask';
 import ElderHome from './ElderHome';
@@ -32,6 +33,7 @@ import { NoteForm, NotesPanel } from './Notes';
 import PhotoReminders from './PhotoReminders';
 import ReminderAlerts from './ReminderAlerts';
 import ReminderForm from './ReminderForm';
+import SampleStrip from './SampleStrip';
 import { ReminderActions } from './Schedule';
 import { Initial } from './ui';
 import VoiceAssistant from './VoiceAssistant';
@@ -221,7 +223,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   /** On the family's screens: at what time Atheer asks, or null for not at all */
   const setCheckIn = async (time: string | null) => {
     const now = reminders.find(r => r.asks), title = time ? w.checkIn.title(Number(time.slice(0, 2))) : '';
-    if (time && now) await moveCheckIn(familyId, now, time, title);
+    if (time && now) await moveCheckIn(familyId, now, time, title, clock);
     else if (time) await addReminder(familyId, caredFor!.uid, { title, time, type: 'check-in', repeat: 'daily', asks: true }, clock);
     else if (now) await deleteReminder(familyId, now.id);
   };
@@ -230,6 +232,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
     // Without a connection these can't be switched off, but signing out has to work
     await Promise.race([Promise.all([location.stop(), disconnectPhone(profile.uid)]), new Promise(done => setTimeout(done, 4000))]);
     await signOut();
+    if (inSample()) leaveSample();
   };
 
   if (!isElderly && !loaded) return <Loading />;
@@ -248,6 +251,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
 
   return (
     <>
+      {inSample() && <SampleStrip profile={profile} onLeave={leave} />}
       {isElderly
         ? <ElderHome home={home} waiting={waiting} alarm={alarm} deviceAlerts={deviceAlerts} onHelp={help.ask} />
         : (

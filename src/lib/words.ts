@@ -186,6 +186,24 @@ const en = {
     told: 'Your family has been told that you have not answered yet.',
   },
 
+  // ---- The sample family
+  sample: {
+    looking: 'Just looking?', lookingText: 'Step into a made-up family. Sara looks after her mother Fatima. You need no account, and nobody in it is real.',
+    start: 'Try the sample family', starting: 'Setting up the family…', failed: 'That didn’t work. Please check your connection and try again.',
+    you: (name: string) => `Sample family: you are ${name}.`, more: 'Switch, or see what to try',
+    title: 'The sample family', about: 'Fatima, her daughter Sara and her son Omar are made up. Everything works as it does for a real family, so change whatever you like.',
+    become: (name: string) => `Be ${name}`, beside: (name: string) => `Open ${name}’s screen in a new tab`,
+    tryThis: 'What to try',
+    ideas: [
+      'As Fatima, write “I fell in the kitchen”, and watch Sara’s screen.',
+      'As Fatima, tell Atheer “Remind me to water the plants at six”, or “Tell Sara I need milk”.',
+      'As Sara, move the daily check-in to the next minute. Then Atheer asks Fatima how she is.',
+      'As Sara, add a reminder from a photo of a medicine box.',
+      'As Sara, see the week, and print the page for the doctor.',
+    ],
+    leave: 'Leave the sample family',
+  },
+
   // ---- Reminders from a photo
   photo: {
     fromPhoto: 'Read it from a photo', fromPhotoText: 'Of the box, the label or the prescription. You check it before anything is saved.',
@@ -438,6 +456,23 @@ const ar: Words = {
     quiet: name => `${own(name)} بالقرب من الجهاز، لكن دون إجابة.`,
     from: name => `الاطمئنان على ${own(name)}`,
     told: 'تم إبلاغ عائلتك بعدم وصول إجابة بعد.',
+  },
+
+  sample: {
+    looking: 'للتجربة فقط؟', lookingText: 'عائلة خيالية للتجربة: سارة ترعى والدتها فاطمة. لا حاجة إلى حساب، ولا أحد فيها حقيقي. محتواها بالإنجليزية.',
+    start: 'تجربة العائلة الخيالية', starting: 'جارٍ إعداد العائلة…', failed: 'تعذر ذلك. يرجى التحقق من الاتصال والمحاولة مرة أخرى.',
+    you: name => `عائلة خيالية: هذه شاشة ${name}.`, more: 'التبديل أو أفكار للتجربة',
+    title: 'العائلة الخيالية', about: 'فاطمة وابنتها سارة وابنها عمر شخصيات خيالية. كل شيء يعمل كما في عائلة حقيقية، ويمكن تغيير أي شيء.',
+    become: name => `الانتقال إلى ${name}`, beside: name => `فتح شاشة ${name} في علامة تبويب جديدة`,
+    tryThis: 'أفكار للتجربة',
+    ideas: [
+      'من شاشة فاطمة: كتابة «طحت في المطبخ»، ثم متابعة شاشة سارة.',
+      'من شاشة فاطمة: طلب «ذكرني بسقي الزرع الساعة ست» أو «خبر سارة أني أحتاج حليب» من أثير.',
+      'من شاشة سارة: تغيير وقت الاطمئنان اليومي إلى الدقيقة القادمة. عندها يسأل أثير فاطمة عن حالها.',
+      'من شاشة سارة: إضافة تذكير من صورة علبة دواء.',
+      'من شاشة سارة: عرض الأسبوع وطباعة الورقة للطبيب.',
+    ],
+    leave: 'الخروج من العائلة الخيالية',
   },
 
   photo: {

@@ -14,7 +14,7 @@ const KEY = 'atheer_check_in';
 
 /** What happened to one check-in on this device. Kept, so that opening Atheer again doesn't start it all over. */
 interface Log {
-  of: string; // which check-in, on which day
+  of: string; // which check-in, on which day and at what time
   asked: number[]; // when
   told: boolean; // the family knows that there was no answer
   there: boolean; // somebody touched the screen, even if they didn't answer
@@ -50,7 +50,7 @@ export function useCheckIn({ profile, members, reminder, now, busy, onAsk, onOve
   const { voiceLang } = useLanguage();
   const [answering, setAnswering] = useState(false); // asked, and no answer yet
   const [last, setLast] = useState(kept);
-  const of = reminder ? `${reminder.id} ${reminder.day}` : '';
+  const of = reminder ? `${reminder.id} ${reminder.day} ${reminder.time}` : ''; // at another time it starts afresh
   const log: Log = last?.of === of ? last : { of, asked: [], told: false, there: false };
   const note = (changes: Partial<Log>) => {
     const next = { ...log, ...changes };

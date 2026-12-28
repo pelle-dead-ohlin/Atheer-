@@ -24,25 +24,26 @@ function newFamilyCode(): string {
   return Array.from(bytes, b => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
 }
 
-type NewProfile = Pick<UserProfile, 'uid' | 'displayName' | 'role'>;
+type NewProfile = Omit<UserProfile, 'familyId'>;
 
-export async function createFamily(profile: NewProfile, name: string): Promise<UserProfile> {
-  const familyRef = doc(collection(db, 'families'));
+/** `store`: another connection to the database, for someone who is not the one signed in on this page */
+export async function createFamily(profile: NewProfile, name: string, store = db, sample = false): Promise<UserProfile> {
+  const familyRef = doc(collection(store, 'families'));
   const code = newFamilyCode();
   const createdAt = new Date().toISOString();
   const fullProfile: UserProfile = { ...profile, familyId: familyRef.id };
 
-  const batch = writeBatch(db);
-  batch.set(familyRef, { name: name || 'Our Care Circle', code, members: [profile.uid], createdAt });
-  batch.set(doc(db, 'familyCodes', code), { familyId: familyRef.id, createdAt });
-  batch.set(doc(db, 'profiles', profile.uid), fullProfile);
+  const batch = writeBatch(store);
+  batch.set(familyRef, { name: name || 'Our Care Circle', code, members: [profile.uid], createdAt, ...(sample ? { sample } : {}) });
+  batch.set(doc(store, 'familyCodes', code), { familyId: familyRef.id, createdAt });
+  batch.set(doc(store, 'profiles', profile.uid), fullProfile);
   await batch.commit();
   return fullProfile;
 }
 
-export async function joinFamily(profile: NewProfile, rawCode: string): Promise<UserProfile> {
+export async function joinFamily(profile: NewProfile, rawCode: string, store = db): Promise<UserProfile> {
   const code = rawCode.trim().toUpperCase();
-  const lookup = /^[A-Z0-9]{6,8}$/.test(code) ? await getDoc(doc(db, 'familyCodes', code)) : null;
+  const lookup = /^[A-Z0-9]{6,8}$/.test(code) ? await getDoc(doc(store, 'familyCodes', code)) : null;
   if (!lookup?.exists()) {
     throw Object.assign(new Error('Family code not found'), { code: 'atheer/code-not-found' });
   }
@@ -50,10 +51,10 @@ export async function joinFamily(profile: NewProfile, rawCode: string): Promise<
   const familyId: string = lookup.data().familyId;
   const fullProfile: UserProfile = { ...profile, familyId };
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'families', familyId, 'joinProofs', profile.uid), { code, createdAt: new Date().toISOString() });
-  batch.update(doc(db, 'families', familyId), { members: arrayUnion(profile.uid) });
-  batch.set(doc(db, 'profiles', profile.uid), fullProfile);
+  const batch = writeBatch(store);
+  batch.set(doc(store, 'families', familyId, 'joinProofs', profile.uid), { code, createdAt: new Date().toISOString() });
+  batch.update(doc(store, 'families', familyId), { members: arrayUnion(profile.uid) });
+  batch.set(doc(store, 'profiles', profile.uid), fullProfile);
   await batch.commit();
   return fullProfile;
 }
@@ -178,22 +179,28 @@ export function completeReminder(profile: UserProfile, r: ReminderView) {
   });
 }
 
-export function undoReminder(familyId: string, r: ReminderView) {
-  const last = lastMark(r, r.day);
-  return updateDoc(reminder(familyId, r.id), {
+/** As it was before it was marked for `day` */
+function unmarked(r: Reminder, day: string) {
+  const last = lastMark(r, day);
+  return {
     lastCompletedDate: last?.day || deleteField(),
     completedAt: last?.mark.at || deleteField(),
     completedByName: last?.mark.by || deleteField(),
-    [`history.${r.day}`]: deleteField(),
-  });
+  };
 }
+
+export const undoReminder = (familyId: string, r: ReminderView) =>
+  updateDoc(reminder(familyId, r.id), { ...unmarked(r, r.day), [`history.${r.day}`]: deleteField() });
 
 /** From now on at another time. What is waiting today still is. */
 export const moveReminder = (familyId: string, r: Reminder, time: string) => updateDoc(reminder(familyId, r.id), { time });
 
-/** The daily check-in at another time. If that has gone by today, Atheer starts tomorrow. */
-export const moveCheckIn = (familyId: string, r: Reminder, time: string, title: string) =>
-  updateDoc(reminder(familyId, r.id), { time, title, timestamp: new Date().toISOString() });
+/** The daily check-in at another time. If that is still ahead today Atheer asks today, also when it has asked before. If not, tomorrow. */
+export const moveCheckIn = (familyId: string, r: Reminder, time: string, title: string, clock: CareClock) =>
+  updateDoc(reminder(familyId, r.id), {
+    time, title, timestamp: new Date().toISOString(),
+    ...(time >= clock.time && r.lastCompletedDate === clock.date ? unmarked(r, clock.date) : {}),
+  });
 
 /** Someone in the family has looked at the better time that Atheer suggests, and keeps this one */
 export const keepTime = (familyId: string, r: Reminder, today: string) => updateDoc(reminder(familyId, r.id), { keptOn: today });
