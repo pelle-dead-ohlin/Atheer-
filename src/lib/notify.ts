@@ -61,5 +61,5 @@ export async function showNotification(title: string, body: string, tag: string)
 /** Takes notifications away that have been answered */
 export async function clearNotifications(tag: string) {
   const registration = await navigator.serviceWorker?.getRegistration();
-  (await registration?.getNotifications({ tag }))?.forEach(n => n.close());
+  (await registration?.getNotifications?.({ tag }))?.forEach(n => n.close()); // older iPhones can't
 }

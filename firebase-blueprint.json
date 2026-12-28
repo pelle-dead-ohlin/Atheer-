@@ -54,7 +54,8 @@
           "type": "object",
           "properties": {
             "language": { "type": "string", "description": "Preferred language, e.g., 'ar-AE'" },
-            "timeZone": { "type": "string", "description": "IANA zone, e.g. 'Asia/Dubai'. Reminder times are in this zone" }
+            "timeZone": { "type": "string", "description": "IANA zone, e.g. 'Asia/Dubai'. Reminder times are in this zone" },
+            "phones": { "type": "object", "description": "Devices that get notifications, by device id: endpoint and keys of the browser's push service, and lang" }
           }
         }
       },
@@ -105,7 +106,9 @@
         "status": { "type": "string", "enum": ["active", "resolved"] },
         "notifiedMemberId": { "type": "string", "description": "Closest member notified" },
         "raisedBy": { "type": "string" },
+        "said": { "type": "string", "description": "The words to Atheer that raised it" },
         "location": { "type": "object", "description": "lat, lng, updatedAt at the time of the alert" },
+        "going": { "type": "object", "description": "Who is on the way, by user ID: name and at" },
         "resolvedBy": { "type": "string" },
         "resolvedByName": { "type": "string" },
         "resolvedAt": { "type": "string", "format": "date-time" },
@@ -121,6 +124,7 @@
         "senderId": { "type": "string" },
         "senderName": { "type": "string" },
         "text": { "type": "string" },
+        "via": { "type": "string", "enum": ["atheer"], "description": "Said to Atheer, which passed it on" },
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "senderName", "text", "timestamp"]
@@ -134,7 +138,8 @@
         "userText": { "type": "string" },
         "aiResponse": { "type": "string" },
         "timestamp": { "type": "string", "format": "date-time" },
-        "language": { "type": "string", "description": "e.g. 'en-US' or 'ar-SA'" }
+        "language": { "type": "string", "description": "e.g. 'en-US' or 'ar-SA'" },
+        "did": { "type": "array", "items": { "type": "object" }, "description": "What Atheer did about it, see Deed in src/lib/tools.ts" }
       },
       "required": ["userId", "userText", "aiResponse", "timestamp", "language"]
     },

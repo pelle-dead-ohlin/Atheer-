@@ -2,7 +2,6 @@
   "name": "Atheer Family Care",
   "short_name": "Atheer",
   "description": "Atheer helps a family look after an elderly relative.",
-  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -75,6 +75,7 @@ export interface EmergencyAlert {
   status: 'active' | 'resolved';
   notifiedMemberId?: string;
   raisedBy?: string;
+  said?: string; // the words to Atheer that raised it
   location?: { lat: number; lng: number; updatedAt: string };
   going?: Record<string, { name: string; at: string }>; // who is on the way, by uid
   resolvedByName?: string;

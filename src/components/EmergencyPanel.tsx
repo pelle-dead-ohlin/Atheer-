@@ -6,7 +6,7 @@ import { useLanguage } from '../lib/language';
 import { ago, clockTime, distance, isToday, when } from '../lib/when';
 import { Words } from '../lib/words';
 import { EmergencyAlert, UserProfile } from '../types';
-import { Button, Dialog, pill, TextButton } from './ui';
+import { Button, Dialog, pill, Said, TextButton } from './ui';
 
 // Asking for help, and what the family sees when someone has.
 
@@ -115,7 +115,8 @@ export function AlertCard({ alert, title, closest, place, now, small = false, go
   return (
     <section role="alert" className={`${redBox} ${small ? 'rounded-[22px] px-4.5 py-3.5' : 'rounded-card px-4.5 pt-4.5 pb-4'}`}>
       <h2 className={`text-alert ${small ? 'serif-22' : 'serif-28'}`}>{title}</h2>
-      {!small && closest && <p className="mt-1.5 t-18 snug font-semibold">{closest}</p>}
+      {alert.said && <p className="mt-1.5 t-19 snug font-medium"><Said>{`“${alert.said}”`}</Said></p>}
+      {!small && closest &&<p className="mt-1.5 t-18 snug font-semibold">{closest}</p>}
       <p>{sent}</p>
       {children}
       <div className={`flex flex-wrap items-center gap-2.5 *:grow lg:*:grow-0 ${small ? 'mt-2.5' : 'mt-4'}`}>

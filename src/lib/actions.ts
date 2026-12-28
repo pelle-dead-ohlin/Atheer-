@@ -79,13 +79,14 @@ export const updateFamily = (familyId: string, changes: Partial<Pick<Family, 'em
 
 // ---- Emergency alerts ------------------------------------------------------------
 
-/** `saved` resolves once the alert has arrived. */
-export function createAlert(profile: UserProfile, type: AlertType, elderlyId: string): { id: string; saved: Promise<void> } {
+/** `said` are the words that raised it, if any. `saved` resolves once the alert has arrived. */
+export function createAlert(profile: UserProfile, type: AlertType, elderlyId: string, said: string): { id: string; saved: Promise<void> } {
   const ref = doc(collection(db, 'families', profile.familyId, 'emergencyAlerts'));
   const saved = setDoc(ref, {
     elderlyId,
     familyId: profile.familyId,
     raisedBy: profile.uid,
+    ...(said ? { said } : {}),
     type,
     status: 'active',
     priority: type === 'manual_sos' ? 'high' : 'critical',

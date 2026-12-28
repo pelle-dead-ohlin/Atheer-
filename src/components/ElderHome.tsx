@@ -88,9 +88,9 @@ export default function ElderHome({ home, waiting, alarm, deviceAlerts, onHelp }
       ))}
       {waiting.length > 0 && <section className={amberCard}><NowCard waiting={waiting} alarm={alarm} me={profile.displayName} actions={home.actions} /></section>}
       {!(deviceAlerts.enabled && deviceAlerts.soundOn) && (
-        <button type="button" onClick={deviceAlerts.enable} className={`${box} flex w-full items-center gap-4 p-4.5 text-start`}>
+        <button type="button" onClick={deviceAlerts.enable} className={`${box} flex w-full flex-wrap items-center gap-x-4 gap-y-2 p-4.5 text-start`}>
           <span className="grid size-[54px] shrink-0 place-items-center rounded-full bg-olive text-on-olive"><Bell aria-hidden className="size-6.5" /></span>
-          <span>
+          <span className="min-w-min flex-1">
             <span className="block t-21 snug font-semibold">{deviceAlerts.enabled ? w.soundBack : w.remindersOn}</span>{' '}
             <span className="block t-18 snug text-soft">{deviceAlerts.enabled ? w.soundBackText : w.remindersOnText}</span>
           </span>

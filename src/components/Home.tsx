@@ -11,7 +11,7 @@ import {
 } from '../lib/actions';
 import { careClock, deviceTimeZone, needsSomeone, Person, ReminderView, viewReminders, whereEveryoneIs } from '../lib/care';
 import { useLanguage } from '../lib/language';
-import { chime, showNotification, speak } from '../lib/notify';
+import { chime, clearNotifications, showNotification, speak } from '../lib/notify';
 import { disconnectPhone, needsHomeScreen } from '../lib/push';
 import { EmergencyAlert, HealthLog, UserProfile, UserRole } from '../types';
 import { useAsk } from './Ask';
@@ -119,6 +119,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   const announced = useRef(new Set<string>());
   useEffect(() => {
     if (isElderly || !loaded) return; // with the members loaded, it can say who
+    for (const id of announced.current) if (!alerts.some(a => a.id === id)) clearNotifications(`alert-${id}`); // someone has cleared it
     const fresh = alerts.filter(a => !announced.current.has(a.id));
     if (fresh.length === 0) return;
     chime(true);
@@ -180,7 +181,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
       addNote: !isElderly && caredFor ? addFamilyNote : undefined,
     },
     keepWords: isElderly ? text => addNote(profile.uid, text) : undefined,
-    onEmergency: () => help.send('voice_emergency'),
+    onEmergency: said => help.send('voice_emergency', said),
   });
   const talk = () => { open('talk'); voice.start(); }; // started inside the tap, or browsers don't allow the sound
 

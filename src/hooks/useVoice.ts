@@ -53,7 +53,7 @@ interface Options {
   hands: Omit<Hands, 'keepNote' | 'alertFamily'>;
   /** Saves what someone said, in their own words. Left out for people whose words are not notes about themselves. */
   keepWords?: (text: string) => Promise<Undo>;
-  onEmergency: () => void;
+  onEmergency: (said: string) => void;
 }
 
 /** A conversation with Atheer: listening or reading, letting it do what is asked, and saying the answer out loud. */
@@ -129,7 +129,7 @@ export function useVoice(options: Options) {
     const alert = () => {
       all.push({ id: String(all.length + 1), deed: { kind: 'alert' } });
       show();
-      onEmergency();
+      onEmergency(question);
     };
     const withTools = async (raise: () => void) => {
       const { text, contents } = await converse({

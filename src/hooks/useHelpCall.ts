@@ -12,14 +12,15 @@ const TOO_LONG_MS = 15_000;
 export function useHelpCall(profile: UserProfile, elderlyId: string, members: UserProfile[]) {
   const [state, setState] = useState<HelpState | null>(null);
   const [reached, setReached] = useState<string[]>([]);
-  const type = useRef<AlertType>('manual_sos');
+  const last = useRef<{ kind: AlertType; said: string }>({ kind: 'manual_sos', said: '' });
   const attempt = useRef(0);
   const onItsWay = useRef<ReturnType<typeof createAlert> | null>(null);
 
-  const send = (kind: AlertType) => {
-    const mine = ++attempt.current;
+  /** `words`: what was said to Atheer, if that is what raised it. The family sees it at once. */
+  const send = (kind: AlertType, words = '') => {
+    const mine = ++attempt.current, said = words.slice(0, 300);
     const show = (next: HelpState) => { if (attempt.current === mine) setState(next); };
-    type.current = kind;
+    last.current = { kind, said };
     setState('sending');
     setReached([]);
 
@@ -27,14 +28,14 @@ export function useHelpCall(profile: UserProfile, elderlyId: string, members: Us
     const late = setTimeout(() => show('failed'), TOO_LONG_MS);
     const sent = () => { clearTimeout(late); show('sent'); };
     // ...and trying again must not send a second alert while the first is still waiting.
-    const alert = onItsWay.current ??= createAlert(profile, kind, elderlyId);
+    const alert = onItsWay.current ??= createAlert(profile, kind, elderlyId, said);
     const arrived = () => { onItsWay.current = null; };
     alert.saved.then(arrived, arrived);
 
     // At the same time, to the phones where Atheer is closed
     const phones = ring(members, profile.uid, w => ({
       title: helpTitle(w, { type: kind, raisedBy: profile.uid, elderlyId }, [profile, ...members]),
-      body: w.helpAnswer,
+      body: said ? `“${said}”\n${w.helpAnswer}` : w.helpAnswer,
     }), { tag: `alert-${alert.id}`, urgent: true });
     phones.then(names => {
       if (names.length === 0) return;
@@ -55,7 +56,7 @@ export function useHelpCall(profile: UserProfile, elderlyId: string, members: Us
     reached,
     ask: () => { attempt.current++; setState('asking'); },
     send,
-    again: () => send(type.current),
+    again: () => send(last.current.kind, last.current.said),
     close: () => { attempt.current++; setState(null); },
   };
 }

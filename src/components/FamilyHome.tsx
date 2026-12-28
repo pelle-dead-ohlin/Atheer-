@@ -68,9 +68,9 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote, turnOnAl
   const calls = alerts.map((alert, i) => <CallForHelp key={alert.id} alert={alert} small={i > 0} home={home} />);
   // Without this nobody hears a call for help, so it is not hidden in the family panel
   const quiet = turnOnAlerts && (
-    <button type="button" onClick={turnOnAlerts} className={`${box} flex w-full items-center gap-3.5 px-4.5 py-4 text-start`}>
+    <button type="button" onClick={turnOnAlerts} className={`${box} flex w-full flex-wrap items-center gap-x-3.5 gap-y-2 px-4.5 py-4 text-start`}>
       <span className="grid size-12 shrink-0 place-items-center rounded-full bg-olive text-on-olive"><Bell aria-hidden className="size-5.5" /></span>
-      <span>
+      <span className="min-w-min flex-1">
         <span className="block t-18 snug font-semibold">{w.alertsOn}</span>{' '}
         <span className="block t-16 snug text-soft">{w.alertsOnText}</span>
       </span>

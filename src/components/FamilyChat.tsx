@@ -9,12 +9,10 @@ import { line } from '../lib/words';
 import { Message, UserProfile } from '../types';
 import { useAsk } from './Ask';
 import { db } from './FirebaseProvider';
-import { column, Panel } from './Frame';
+import { column, hasMouse, Panel } from './Frame';
 import { RoundButton, Said } from './ui';
 
 const NEWEST = 50;
-// On a phone the keyboard would come up over the messages, and many only open the chat to read
-const hasMouse = matchMedia('(pointer: fine)');
 
 export default function FamilyChat({ profile, members, now, urgent, onClose }: { profile: UserProfile; members: UserProfile[]; now: Date; urgent?: string; onClose: () => void }) {
   const { w, lang } = useLanguage();
@@ -53,7 +51,7 @@ export default function FamilyChat({ profile, members, now, urgent, onClose }: {
     <form onSubmit={send}>
       <label htmlFor={id} className="mb-2 block t-17 font-semibold">{w.message}</label>
       <div className="flex gap-2.5">
-        <input data-first={hasMouse.matches || undefined} id={id} dir="auto" autoComplete="off" enterKeyHint="send" maxLength={2000} value={text} onChange={e => setText(e.target.value)} className="h-14 min-w-0 flex-1 rounded-full border-[1.5px] border-edge bg-card px-5 t-18" />
+        <input data-first={hasMouse() || undefined /* many only open the chat to read */} id={id} dir="auto" autoComplete="off" enterKeyHint="send" maxLength={2000} value={text} onChange={e => setText(e.target.value)} className="h-14 min-w-0 flex-1 rounded-full border-[1.5px] border-edge bg-card px-5 t-18" />
         <RoundButton type="submit" icon={Send} label={w.send} className="size-14 bg-olive text-on-olive rtl:*:-scale-x-100" />
       </div>
     </form>

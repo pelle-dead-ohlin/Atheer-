@@ -1,11 +1,11 @@
-import { FormEvent, KeyboardEvent, useEffect, useId, useState } from 'react';
+import { FormEvent, KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { Mic, Send } from 'lucide-react';
 import { useVoice } from '../hooks/useVoice';
 import { useLanguage } from '../lib/language';
 import { WORDS } from '../lib/words';
 import { UserProfile } from '../types';
 import { useAsk } from './Ask';
-import { column, Panel } from './Frame';
+import { column, hasMouse, Panel } from './Frame';
 import { Card, field, RoundButton, TextButton } from './ui';
 import VoiceHistory, { DeedRow, Talk } from './VoiceHistory';
 
@@ -36,7 +36,10 @@ export default function VoiceAssistant({ voice, asks, profile, members, now, urg
     if (state === 'thinking' || !text.trim()) return;
     write(text.trim());
     setText('');
+    if (!hasMouse()) (document.activeElement as HTMLElement | null)?.blur(); // the answer comes up where the keyboard is
   };
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (answer) card.current?.scrollIntoView({ block: 'nearest' }); }, [answer]);
   const enter = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
@@ -55,9 +58,9 @@ export default function VoiceAssistant({ voice, asks, profile, members, now, urg
 
   const foot = writing ? (
     <form onSubmit={submit}>
-      <label htmlFor={id} className="mb-2 block t-17 font-semibold">{!heard && asks || w.talk.writeTo}</label>
+      <label htmlFor={id} className="mb-2 block t-17 font-semibold short:sr-only">{!heard && asks || w.talk.writeTo}</label>
       <div className="flex items-end gap-2.5">
-        <textarea data-first autoFocus id={id} dir="auto" rows={2} enterKeyHint="send" maxLength={2000} value={text} onChange={e => setText(e.target.value)} onKeyDown={enter} className={`${field} block min-w-0 flex-1 resize-none`} />
+        <textarea data-first autoFocus id={id} dir="auto" rows={2} enterKeyHint="send" maxLength={2000} value={text} onChange={e => setText(e.target.value)} onKeyDown={enter} className={`${field} block min-w-0 flex-1 resize-none short:h-14`} />
         <RoundButton type="submit" icon={Send} label={w.send} disabled={state === 'thinking' || !text.trim()} className="size-14 bg-olive text-on-olive rtl:*:-scale-x-100" />
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4">
@@ -67,9 +70,9 @@ export default function VoiceAssistant({ voice, asks, profile, members, now, urg
     </form>
   ) : (
     <div className="flex flex-col items-center gap-1 pt-2 pb-0.5 text-center short:flex-row short:justify-center short:gap-6 short:pt-0 short:text-start">
-      <button data-first type="button" aria-label={label} disabled={state === 'thinking'} onClick={listening ? stop : start} className="relative grid size-34 place-items-center rounded-full">
-        <span aria-hidden className={`absolute inset-0 rounded-full border border-edge/50 ${state === 'listening' ? 'ringing' : ''}`}><span className="absolute inset-2.5 rounded-full border border-edge" /></span>
-        <span className={`relative grid size-23 place-items-center rounded-full bg-olive text-on-olive ${state === 'thinking' ? 'opacity-60' : ''}`}><Mic aria-hidden className="size-10" /></span>
+      <button data-first type="button" aria-label={label} disabled={state === 'thinking'} onClick={listening ? stop : start} className="relative grid size-[min(8.5rem,36vw)] shrink-0 place-items-center rounded-full">
+        <span aria-hidden className={`absolute inset-0 rounded-full border border-edge/50 ${state === 'listening' ? 'ringing' : ''}`}><span className="absolute inset-[7.5%] rounded-full border border-edge" /></span>
+        <span className={`relative grid size-[68%] place-items-center rounded-full bg-olive text-on-olive ${state === 'thinking' ? 'opacity-60' : ''}`}><Mic aria-hidden className="size-[43%]" /></span>
       </button>
       <div>
         <p role="status" className="serif-23 text-balance slanted">{problem ? w.talk[problem] : w.talk[state]}</p>
@@ -85,13 +88,13 @@ export default function VoiceAssistant({ voice, asks, profile, members, now, urg
           <legend className="float-start t-18 font-semibold">{w.speakIn}</legend>
           <div className="ms-auto flex gap-0.5 rounded-full border border-edge p-[3px]">
             {LANGUAGES.map(([code, name]) => (
-              <label key={code} lang={code} className={`grid min-h-12 place-items-center rounded-full px-4.5 t-17 font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ink ${voiceLang === code ? 'bg-olive text-on-olive' : ''}`}>
+              <label key={code} lang={code} className={`grid min-h-12 place-items-center rounded-full px-[min(1.125rem,5vw)] t-17 font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ink ${voiceLang === code ? 'bg-olive text-on-olive' : ''}`}>
                 <input type="radio" name="voice" checked={voiceLang === code} onChange={() => setVoiceLang(code)} className="sr-only" />{name}
               </label>
             ))}
           </div>
         </fieldset>
-        <div aria-live="polite">
+        <div ref={card} aria-live="polite">
           {heard && (
             <Card className="px-4.5 py-4">
               <Talk question={heard} answer={answer?.text} />
