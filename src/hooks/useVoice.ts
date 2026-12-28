@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Content } from '@google/genai';
 import { collection, doc, setDoc } from 'firebase/firestore';
 import { db } from '../components/FirebaseProvider';
+import { converse } from '../lib/agent';
 import { postAsUser } from '../lib/api';
 import { useLanguage } from '../lib/language';
 import { speak } from '../lib/notify';
+import { act, Done, Hands, Undo } from '../lib/tools';
+import { watchOver } from '../lib/urgent';
+import { WORDS } from '../lib/words';
 import { UserProfile } from '../types';
 
 export type TalkState = 'ready' | 'waiting' | 'listening' | 'thinking';
-export type TalkProblem = 'noSpeech' | 'blocked' | 'offline' | 'failed' | 'unsupported' | 'unreachable';
+/** The words for each are in lib/words.ts. `kept`: no answer, but what was said has been saved for the family. */
+export type TalkProblem = 'noSpeech' | 'blocked' | 'offline' | 'failed' | 'unsupported' | 'unreachable' | 'kept';
 
 const PROBLEMS: Record<string, TalkProblem> = { 'no-speech': 'noSpeech', 'not-allowed': 'blocked', 'service-not-allowed': 'blocked', network: 'offline' };
 
@@ -29,22 +35,44 @@ async function decode(player: AudioContext, audio: string, mimeType = ''): Promi
   }
 }
 
+/** A server from before the agent can answer, but not act. It says in words that something is an emergency. */
+async function answerOnly(message: string, context: object, alert: () => void) {
+  const { text } = await postAsUser<{ text?: string }>('/api/gemini/chat', { message, context });
+  if (!text) throw new Error('Empty reply');
+  if (text.includes('EMERGENCY_DETECTED')) alert();
+  return text.replace(/EMERGENCY_DETECTED:?\s*/g, '').trim();
+}
+
+const REMEMBERED = 4; // questions before this one that Atheer still has in mind
+
 interface Options {
   profile: UserProfile;
   /** What Atheer needs to know to answer */
   context: object;
-  /** What the person said, in their own words */
-  onHeard: (text: string) => void;
+  /** What it can do for this person */
+  hands: Omit<Hands, 'keepNote' | 'alertFamily'>;
+  /** Saves what someone said, in their own words. Left out for people whose words are not notes about themselves. */
+  keepWords?: (text: string) => Promise<Undo>;
   onEmergency: () => void;
 }
 
-/** Listening to a question, asking Atheer, and saying the answer out loud. */
-export function useVoice({ profile, context, onHeard, onEmergency }: Options) {
+/** A conversation with Atheer: listening or reading, letting it do what is asked, and saying the answer out loud. */
+export function useVoice(options: Options) {
   const { voiceLang } = useLanguage();
   const [state, setState] = useState<TalkState>('ready');
   const [problem, setProblem] = useState<TalkProblem | ''>('');
   const [heard, setHeard] = useState('');
   const [answer, setAnswer] = useState<{ id: string; text: string } | null>(null);
+  const [deeds, setDeeds] = useState<Done[]>([]);
+
+  // While Atheer works on something the family's data can change: it always has to see how things are now
+  const latest = useRef(options);
+  latest.current = options;
+
+  // What was said and done since the panel was opened. `first` is where the question on screen begins.
+  const said = useRef<Content[][]>([]);
+  const done = useRef<Done[]>([]);
+  const first = useRef(0);
 
   // Goes up with every question and when the panel closes. Whatever belongs to an earlier turn stays off the screen and silent.
   const turn = useRef(0);
@@ -86,47 +114,107 @@ export function useVoice({ profile, context, onHeard, onEmergency }: Options) {
     }
   };
 
-  // Once asked, an answer is always saved, and an emergency in it always raised, even if the panel has been closed since
-  const send = async (question: string, current: () => boolean) => {
+  /** Asks Atheer. Once asked, everything it does is finished and saved, even if the panel has been closed since. */
+  const send = async (question: string, current: () => boolean, aloud: boolean) => {
+    const { profile, keepWords, onEmergency } = latest.current;
     const language = voiceLang === 'ar' ? 'ar-SA' : 'en-US';
-    onHeard(question);
+    const context = () => ({ ...latest.current.context, language });
+    const before = said.current, all = done.current, from = first.current = all.length;
+    const show = () => { if (current()) setDeeds(all.slice(from)); };
+
+    const note = keepWords?.(question); // at once, so that nothing anyone says is ever lost
+    note?.catch(err => console.error('Could not save what was said:', err));
+    let keep = false;
+
+    const alert = () => {
+      all.push({ id: String(all.length + 1), deed: { kind: 'alert' } });
+      show();
+      onEmergency();
+    };
+    const withTools = async (raise: () => void) => {
+      const { text, contents } = await converse({
+        question,
+        before: before.slice(-REMEMBERED).flat(),
+        ask: async contents => (await postAsUser<{ content: Content }>('/api/gemini/agent', { contents, context: context() })).content,
+        act: async call => {
+          const outcome = await act(call, { ...latest.current.hands, keepNote: keepWords && (() => { keep = true; }), alertFamily: raise }, all);
+          show();
+          return outcome;
+        },
+      });
+      before.push(contents);
+      return text;
+    };
+
+    let text: string, byAtheer = true;
     try {
-      const reply = await postAsUser<{ text?: string }>('/api/gemini/chat', { message: question, context: { ...context, language } });
-      if (!reply.text) throw new Error('Empty reply');
-      if (reply.text.includes('EMERGENCY_DETECTED')) onEmergency();
-      const text = reply.text.replace(/EMERGENCY_DETECTED:?\s*/g, '').trim();
-
-      const entry = doc(collection(db, 'families', profile.familyId, 'voiceHistory'));
-      setDoc(entry, { userId: profile.uid, userText: question, aiResponse: text, timestamp: new Date().toISOString(), language })
-        .catch(err => console.error('Could not save the conversation:', err));
-
-      if (!current()) return;
-      setAnswer({ id: entry.id, text });
-      setState('ready');
-      say(text, current);
+      text = await watchOver(question, alert, raise => withTools(raise).catch(err => {
+        if (err.status !== 404) throw err;
+        return answerOnly(question, context(), raise); // the page is newer than the server
+      }));
     } catch (err) {
       console.error('No answer from Atheer:', err);
-      if (!current()) return;
-      setProblem('unreachable');
-      setState('ready');
+      byAtheer = false;
+      if (all.length === from) {
+        const kept = note && await Promise.race([note.then(() => true, () => false), new Promise(r => setTimeout(r, 2000, false))]);
+        if (!current()) return;
+        setProblem(kept ? 'kept' : 'unreachable');
+        return setState('ready');
+      }
+      const { alerted, did } = WORDS[voiceLang].talk;
+      text = all.slice(from).some(d => d.deed.kind === 'alert') ? alerted : did; // it did get something done
     }
+
+    const did = all.slice(from).map(d => d.deed), alerted = did.some(d => d.kind === 'alert');
+    // It was a request, and it has been carried out. The family doesn't need to read that among the notes.
+    if (did.length > 0 && !alerted && !keep) note?.then(undo => undo()).catch(err => console.error('Could not take the note back:', err));
+
+    const entry = doc(collection(db, 'families', profile.familyId, 'voiceHistory'));
+    setDoc(entry, { userId: profile.uid, userText: question, aiResponse: text, timestamp: new Date().toISOString(), language, ...(did.length ? { did } : {}) })
+      .catch(err => console.error('Could not save the conversation:', err));
+
+    if (!current()) return;
+    setAnswer({ id: entry.id, text });
+    setState('ready');
+    if (!aloud && !alerted) return;
+    if (byAtheer) say(text, current);
+    else speak(text);
+  };
+
+  /** A new question: whatever was on screen or being said makes way. Gives back whether that is still the latest one. */
+  const begin = () => {
+    hush();
+    const mine = turn.current;
+    setHeard('');
+    setAnswer(null);
+    setDeeds([]);
+    setProblem('');
+    try {
+      player.current ??= new (window.AudioContext || (window as any).webkitAudioContext)() as AudioContext;
+      player.current.resume().catch(() => {});
+    } catch (err) {
+      console.error('No sound on this device:', err); // a call for help must not depend on it
+    }
+    return () => turn.current === mine;
+  };
+
+  /** A question in writing. The answer is only written too, unless someone needs help. */
+  const write = (text: string) => {
+    const current = begin();
+    setHeard(text);
+    setState('thinking');
+    send(text, current, false);
   };
 
   /** Call it from a click, or browsers don't allow the sound of the answer. */
   const start = async () => {
-    hush();
-    const mine = turn.current, current = () => turn.current === mine;
+    const current = begin();
     const end = (why: TalkProblem | '') => { closeMicrophone(); setProblem(why); setState('ready'); };
-    setHeard('');
-    setAnswer(null);
-    setProblem('');
 
     const Recognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!Recognition) return end('unsupported');
     setState('waiting');
     try {
-      player.current ??= new (window.AudioContext || (window as any).webkitAudioContext)() as AudioContext;
-      player.current.resume().catch(() => {});
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!current()) return stream.getTracks().forEach(track => track.stop());
       microphone.current = stream;
@@ -145,7 +233,7 @@ export function useVoice({ profile, context, onHeard, onEmergency }: Options) {
         done = true;
         closeMicrophone();
         setState('thinking');
-        send(text, current);
+        send(text, current, true);
       };
       r.onerror = (event: any) => {
         if (!current() || done || event.error === 'aborted') return;
@@ -172,13 +260,24 @@ export function useVoice({ profile, context, onHeard, onEmergency }: Options) {
     setState('ready');
   };
 
+  /** Takes back something Atheer did. Throws if that didn't work. */
+  const undo = async (id: string) => {
+    const all = done.current;
+    const outcome = await act({ name: 'take_back', args: { action_id: id } }, { ...latest.current.hands, alertFamily: () => {} }, all);
+    if (done.current === all) setDeeds(all.slice(first.current));
+    if (!outcome.ok) throw new Error(String(outcome.error));
+  };
+
   const close = () => {
     hush();
+    said.current = [];
+    done.current = [];
     setState('ready');
     setHeard('');
     setAnswer(null);
+    setDeeds([]);
     setProblem('');
   };
 
-  return { state, problem, heard, answer, start, stop, close };
+  return { state, problem, heard, answer, deeds, start, stop, write, undo, close };
 }

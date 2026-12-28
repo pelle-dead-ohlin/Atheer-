@@ -6,7 +6,7 @@ import { useLiveLocation } from '../hooks/useLiveLocation';
 import { useReminderAlarm } from '../hooks/useReminderAlarm';
 import { useVoice } from '../hooks/useVoice';
 import {
-  addHealthLog, addReminder, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteReminder, EMERGENCY_CALLS, undoReminder,
+  addHealthLog, addReminder, completeReminder, DEFAULT_EMERGENCY_NUMBER, deleteHealthLog, deleteReminder, EMERGENCY_CALLS, sendMessage, undoReminder,
 } from '../lib/actions';
 import { careClock, deviceTimeZone, needsSomeone, Person, ReminderView, viewReminders, whereEveryoneIs } from '../lib/care';
 import { useLanguage } from '../lib/language';
@@ -28,7 +28,7 @@ import { ReminderActions } from './Schedule';
 import { Initial } from './ui';
 import VoiceAssistant from './VoiceAssistant';
 
-type PanelName = 'chat' | 'talk' | 'family' | 'map' | 'notes' | 'note' | 'add';
+type PanelName = 'chat' | 'talk' | 'write' | 'family' | 'map' | 'notes' | 'note' | 'add';
 
 /** What both home screens are drawn from */
 export interface HomeProps {
@@ -128,18 +128,37 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
   }, [alerts, loaded]);
 
   // ---- Talking to Atheer ----------------------------------------------------------------------------
+  const { familyId } = profile;
+  const addNote = async (elderlyId: string, text: string, summary?: string) => {
+    const log = await addHealthLog(profile, elderlyId, text, summary);
+    return () => deleteHealthLog(familyId, log.id);
+  };
+  const addFamilyNote = (text: string) => addNote(caredFor!.uid, text, `Family Member manual log: ${text}`);
   const voice = useVoice({
     profile,
     context: {
       user: { name: profile.displayName, role: profile.role },
+      caredFor: caredFor?.displayName,
       familyMembers: members.map(m => ({ name: m.displayName, role: m.role })),
       today: clock,
-      reminders: reminders.slice(0, 40).map(({ title, type, time, date, state }) => ({ title, type, time, date, state })),
+      reminders: reminders.slice(0, 40).map(({ id, title, type, time, date, state }) => ({ id, title, type, time, date, state })),
       recentLogs: logs.slice(0, 15).map(l => ({ when: l.timestamp, text: words(l).slice(0, 300) })),
     },
-    onHeard: text => {
-      if (isElderly) addHealthLog(profile, profile.uid, text).catch(err => console.error('Could not save what was said:', err));
+    hands: {
+      clock,
+      reminders,
+      addReminder: caredFor && (async r => {
+        const added = await addReminder(familyId, caredFor.uid, r);
+        return () => deleteReminder(familyId, added.id);
+      }),
+      markDone: async r => {
+        await completeReminder(profile, r.id, r.day);
+        return () => undoReminder(familyId, r.id);
+      },
+      sendMessage: members.length > 1 ? text => sendMessage(profile, text, 'atheer') : undefined,
+      addNote: !isElderly && caredFor ? addFamilyNote : undefined,
     },
+    keepWords: isElderly ? text => addNote(profile.uid, text) : undefined,
     onEmergency: () => help.send('voice_emergency'),
   });
   const talk = () => { open('talk'); voice.start(); }; // started inside the tap, or browsers don't allow the sound
@@ -171,7 +190,9 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
         : <FamilyHome home={home} elders={elders} onCareFor={setChosen} zoneNote={caredFor && zone && clock.time !== careClock(now).time ? w.localTime(caredFor.displayName, clock.time) : undefined} />}
 
       {panel?.name === 'chat' && <FamilyChat {...shared} profile={profile} />}
-      {panel?.name === 'talk' && <VoiceAssistant {...shared} voice={voice} profile={profile} members={members} onClose={() => { voice.close(); close(); }} />}
+      {(panel?.name === 'talk' || panel?.name === 'write') && (
+        <VoiceAssistant {...shared} voice={voice} asks={panel.name === 'write' ? w.feel : undefined} profile={profile} members={members} onClose={() => { voice.close(); close(); }} />
+      )}
       {panel?.name === 'map' && <MapPanel {...shared} people={people} caredFor={caredFor?.uid} location={location} />}
       {panel?.name === 'notes' && <NotesPanel {...shared} logs={logs} members={members} me={profile.uid} />}
       {panel?.name === 'family' && (
@@ -183,12 +204,7 @@ export default function Home({ profile, deviceAlerts }: { profile: UserProfile; 
       {panel?.name === 'add' && caredFor && (
         <ReminderForm today={clock.date} forName={isElderly ? undefined : caredFor.displayName} onAdd={r => addReminder(profile.familyId, caredFor.uid, r)} onClose={close} />
       )}
-      {panel?.name === 'note' && caredFor && (
-        <NoteForm
-          question={isElderly ? w.feel : w.noteLabel} example={isElderly ? undefined : w.noteExample} onClose={close}
-          onSave={text => (isElderly ? addHealthLog(profile, profile.uid, text) : addHealthLog(profile, caredFor.uid, text, `Family Member manual log: ${text}`))}
-        />
-      )}
+      {panel?.name === 'note' && caredFor && <NoteForm onSave={addFamilyNote} onClose={close} />}
 
       {/* On the home screen the amber card is enough. Over anything else, a reminder that rings has to come up by itself. */}
       {panel && !help.state && alarm.ringing.length > 0 && alarm.rangAt > Math.max(panel.openedAt, hiddenAt) && (

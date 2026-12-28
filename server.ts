@@ -4,6 +4,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Modality } from "@google/genai";
 import dotenv from "dotenv";
 import firebaseConfig from "./firebase-applet-config.json";
+import { agentRoute } from "./server/agent";
 import { limitPerUser, requireUser } from "./server/auth";
 
 dotenv.config();
@@ -13,7 +14,7 @@ const PORT = 3000;
 // The page on GitHub Pages sends its AI requests to this server
 const PAGES_ORIGIN = "https://pelle-dead-ohlin.github.io";
 
-app.use(express.json());
+app.use(express.json({ limit: "300kb" })); // a whole conversation
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -38,12 +39,15 @@ app.use("/api/gemini", (req, res, next) => {
   next();
 });
 
-// API Routes. Only signed-in users may spend the Gemini quota.
-app.use("/api/gemini", requireUser(firebaseConfig.projectId), limitPerUser(20, 300));
+// API Routes. Only signed-in users may spend the Gemini quota. One question to the agent takes up to four requests.
+app.use("/api/gemini", requireUser(firebaseConfig.projectId), limitPerUser(40, 600));
+
+app.post("/api/gemini/agent", agentRoute(ai));
 
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_CONTEXT_CHARS = 20000;
 
+// Only answers, and does nothing. Pages from before the agent, which can stay open for days, still ask here.
 app.post("/api/gemini/chat", async (req, res) => {
   const { message, context } = req.body;
   if (typeof message !== "string" || !message.trim() || message.length > MAX_MESSAGE_CHARS) {

@@ -48,8 +48,8 @@ export interface ReminderView extends Reminder {
 /** Wall-clock minutes, for comparing times within one zone. */
 const minutes = (date: string, time: string) => Date.parse(`${date}T${time}:00Z`) / 60_000;
 
-const dayBefore = (date: string) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) - 24 * 60 * 60_000).toISOString().slice(0, 10);
+export const addDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 24 * 60 * 60_000).toISOString().slice(0, 10);
 
 export function viewReminder(r: Reminder, clock: CareClock, timeZone?: string): ReminderView {
   const today = clock.date;
@@ -77,7 +77,7 @@ export function viewReminder(r: Reminder, clock: CareClock, timeZone?: string): 
 
   // Just after midnight, last night's reminder can still be waiting. Marking it done
   // must count for yesterday, or tonight's would never go off.
-  const yesterday = dayBefore(today);
+  const yesterday = addDays(today, -1);
   if (lateBy(yesterday) < LATE_MINUTES && !doneFor(yesterday) && !addedAfter(yesterday)) {
     return view(yesterday, 'due');
   }

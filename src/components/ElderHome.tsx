@@ -55,7 +55,7 @@ function Feeling({ home }: { home: HomeProps }) {
       <h2 className="text-center serif-29 text-balance text-mark slanted">{w.feel}</h2>
       <div className="my-4.5 flex flex-wrap gap-3">
         <Button icon={Mic} {...quiet} onClick={home.talk}>{w.sayIt}</Button>
-        <Button icon={Pencil} {...quiet} onClick={() => home.open('note')}>{w.writeIt}</Button>
+        <Button icon={Pencil} {...quiet} onClick={() => home.open('write')}>{w.writeIt}</Button>
       </div>
       {last ? (
         <>

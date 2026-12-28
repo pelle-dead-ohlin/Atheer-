@@ -44,8 +44,8 @@ export function NotesPanel({ urgent, onClose, ...list }: { logs: HealthLog[]; me
   );
 }
 
-/** `question` is what the field asks: what happened, or how they feel. */
-export function NoteForm({ question, example, onSave, onClose }: { question: string; example?: string; onSave: (text: string) => Promise<unknown>; onClose: () => void }) {
+/** For the family. The person being cared for writes to Atheer, which also notices when something is wrong. */
+export function NoteForm({ onSave, onClose }: { onSave: (text: string) => Promise<unknown>; onClose: () => void }) {
   const { w } = useLanguage();
   const [text, setText] = useState('');
   const [state, setState] = useState<'writing' | 'saving' | 'failed'>('writing');
@@ -66,8 +66,8 @@ export function NoteForm({ question, example, onSave, onClose }: { question: str
     <Dialog title={w.newNote} onClose={onClose}>
       <form onSubmit={submit} className="mt-4 flex flex-col gap-4">
         <label>
-          <span className="mb-2 block t-17 font-semibold">{question}</span>
-          <textarea data-first required dir="auto" rows={4} maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder={example} className={`${field} block resize-y`} />
+          <span className="mb-2 block t-17 font-semibold">{w.noteLabel}</span>
+          <textarea data-first required dir="auto" rows={4} maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder={w.noteExample} className={`${field} block resize-y`} />
         </label>
         {state === 'failed' && <p role="alert" className="font-semibold text-alert">{w.fail.save} {w.again}</p>}
         <div className="flex flex-wrap gap-2.5">

@@ -135,7 +135,26 @@ const en = {
     failed: 'Could not start the microphone.',
     unsupported: 'This browser can’t listen. Please use Chrome or Edge.',
     unreachable: 'I couldn’t reach Atheer. Please try again.',
+    kept: 'I can’t answer right now. Your words are saved for your family.',
+    alerted: 'I’m alerting your family now.', did: 'Done.',
+    write: 'Write instead', speak: 'Talk instead', writeTo: 'Write to Atheer',
+    canAsk: 'You can say, for example:',
+    examples: {
+      elderly: ['Remind me to take my tablet at eight', 'I took my tablet', 'Tell my family that I need milk'],
+      family_member: ['What is left for today?', 'Eye doctor on Thursday at ten', 'Write down that lunch went well'],
+    },
   },
+  // What Atheer did
+  did: {
+    reminder: (title: string, at: string) => `Added: ${own(title)}, ${at}`,
+    done: (title: string) => `Marked as done: ${own(title)}`,
+    message: (text: string) => `Sent to the family: “${own(text)}”`,
+    note: (text: string) => `Added a note: “${own(text)}”`,
+    alert: 'Asked the family for help',
+    back: (what: string) => `Taken back: ${own(what)}`,
+  },
+  everyDay: (time: string) => `every day at ${time}`, onDay: (day: string, time: string) => `${day} at ${time}`,
+  throughAtheer: 'through Atheer',
 
   // ---- The elderly person's own screen
   greeting: (hour: number): string => (hour < 12 ? 'Good morning,' : hour < 18 ? 'Good afternoon,' : 'Good evening,'),
@@ -296,7 +315,25 @@ const ar: Words = {
     failed: 'تعذر تشغيل الميكروفون.',
     unsupported: 'هذا المتصفح لا يدعم الاستماع. يمكن استخدام Chrome أو Edge.',
     unreachable: 'تعذر الاتصال بأثير. يرجى المحاولة مرة أخرى.',
+    kept: 'لا يمكنني الإجابة الآن. كلماتك محفوظة لعائلتك.',
+    alerted: 'جارٍ تنبيه عائلتك الآن.', did: 'تم.',
+    write: 'الكتابة بدلاً من التحدث', speak: 'التحدث بدلاً من الكتابة', writeTo: 'الكتابة إلى أثير',
+    canAsk: 'أمثلة لما يمكن طلبه:',
+    examples: {
+      elderly: ['ذكرني بالدواء الساعة ثمان', 'أخذت الدواء', 'أخبر العائلة أني أحتاج إلى حليب'],
+      family_member: ['ماذا بقي لليوم؟', 'موعد طبيب العيون يوم الخميس الساعة عشر', 'سجل ملاحظة: كان الغداء جيدًا'],
+    },
   },
+  did: {
+    reminder: (title, at) => `أُضيف: ${own(title)}، ${at}`,
+    done: title => `وُضعت علامة «تم»: ${own(title)}`,
+    message: text => `أُرسل إلى العائلة: «${own(text)}»`,
+    note: text => `أُضيفت ملاحظة: «${own(text)}»`,
+    alert: 'طلب المساعدة من العائلة',
+    back: what => `تم التراجع عن: ${own(what)}`,
+  },
+  everyDay: time => `كل يوم الساعة ${time}`, onDay: (day, time) => `${day}، الساعة ${time}`,
+  throughAtheer: 'عبر أثير',
 
   greeting: () => 'أهلاً،',
   feel: 'كيف حالك اليوم؟', sayIt: 'بالصوت', writeIt: 'بالكتابة',

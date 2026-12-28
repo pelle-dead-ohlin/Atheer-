@@ -1,8 +1,10 @@
 import { FormEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { addDoc, collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { Send } from 'lucide-react';
+import { sendMessage } from '../lib/actions';
 import { useLanguage } from '../lib/language';
 import { when } from '../lib/when';
+import { line } from '../lib/words';
 import { Message, UserProfile } from '../types';
 import { useAsk } from './Ask';
 import { db } from './FirebaseProvider';
@@ -37,9 +39,7 @@ export default function FamilyChat({ profile, now, urgent, onClose }: { profile:
     if (!message) return;
     setText('');
     try {
-      await addDoc(collection(db, 'families', profile.familyId, 'messages'), {
-        senderId: profile.uid, senderName: profile.displayName, text: message, timestamp: new Date().toISOString(),
-      });
+      await sendMessage(profile, message);
     } catch (err) {
       console.error('Could not send the message:', err);
       setText(now => now || message); // to try again without typing it twice
@@ -62,13 +62,13 @@ export default function FamilyChat({ profile, now, urgent, onClose }: { profile:
         {messages?.length === 0 && <li className="text-soft">{w.noMessages}</li>}
         {messages?.length === NEWEST && <li className="t-16 text-soft">{w.latest}</li>}
         {messages?.map((m, i) => {
-          const mine = m.senderId === profile.uid;
+          const mine = m.senderId === profile.uid, at = when(m.timestamp, now, lang);
           return (
             <li key={m.id} ref={i === messages.length - 1 ? end : undefined} className={`flex scroll-mb-6 flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}>
               <p className={`max-w-[min(18.25rem,100%)] rounded-[20px] border px-[17px] py-3 whitespace-pre-wrap ${mine ? 'border-olive bg-olive text-on-olive' : 'border-line bg-card'}`}>
                 <Said className="t-18 snug lang-ar:t-20">{m.text}</Said>
               </p>
-              <p className="px-1.5 t-16 text-soft">{m.waiting ? w.onItsWay : mine ? when(m.timestamp, now, lang) : w.noteBy(m.senderName, when(m.timestamp, now, lang))}</p>
+              <p className="px-1.5 t-16 text-soft">{m.waiting ? w.onItsWay : line(w, mine ? at : w.noteBy(m.senderName, at), m.via && w.throughAtheer)}</p>
             </li>
           );
         })}

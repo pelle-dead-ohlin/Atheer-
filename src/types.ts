@@ -1,3 +1,5 @@
+import type { Deed } from './lib/tools';
+
 export enum UserRole {
   FAMILY_MEMBER = 'family_member',
   ELDERLY = 'elderly'
@@ -76,6 +78,7 @@ export interface Message {
   senderId: string;
   senderName: string;
   text: string;
+  via?: 'atheer'; // said to Atheer, which passed it on
   timestamp: string;
 }
 
@@ -96,4 +99,5 @@ export interface VoiceInteraction {
   aiResponse: string;
   timestamp: string;
   language: string;
+  did?: Deed[]; // what Atheer did about it
 }

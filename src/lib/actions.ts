@@ -158,3 +158,18 @@ export const addHealthLog = (profile: UserProfile, elderlyId: string, transcript
     ...(summary ? { summary } : {}),
     timestamp: new Date().toISOString(),
   });
+
+export const deleteHealthLog = (familyId: string, logId: string) =>
+  deleteDoc(doc(db, 'families', familyId, 'healthLogs', logId));
+
+// ---- Messages ---------------------------------------------------------------------------
+
+/** `via`: said to Atheer, which passed it on */
+export const sendMessage = (profile: UserProfile, text: string, via?: 'atheer') =>
+  addDoc(collection(db, 'families', profile.familyId, 'messages'), {
+    senderId: profile.uid,
+    senderName: profile.displayName,
+    text,
+    ...(via ? { via } : {}),
+    timestamp: new Date().toISOString(),
+  });
