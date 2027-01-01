@@ -170,6 +170,9 @@ export function DoneBy({ name, me, className = 't-16' }: { name?: string; me: st
 
 export const box = 'rounded-card border border-line bg-card shadow-resting';
 
+/** For what is waiting for someone */
+export const amberBox = 'border-[1.5px] border-amber-edge bg-amber-card';
+
 export function Card({ children, className = 'px-4.5 pt-4 pb-4.5' }: { children: ReactNode; className?: string }) {
   return <section className={`${box} ${className}`}>{children}</section>;
 }
@@ -186,9 +189,9 @@ export function Heading({ title, children, className = 'serif-24' }: { title: st
 
 /**
  * Keeps a <dialog> open over everything else while it is mounted. The browser holds the focus inside it
- * and gives it back afterwards. `data-first` marks what to focus, if not the first button.
+ * and gives it back afterwards. `data-first` marks what to focus, if not the first button. While `held`, it can't be closed.
  */
-export function useModal(onClose: () => void) {
+export function useModal(onClose: () => void, held = false) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const dialog = ref.current!;
@@ -202,18 +205,22 @@ export function useModal(onClose: () => void) {
     onCancel: (e: SyntheticEvent) => {
       if (e.target !== e.currentTarget) return;
       e.preventDefault();
-      onClose();
+      if (!held) onClose();
     },
     // Browsers may close it without asking first
-    onClose: (e: SyntheticEvent<HTMLDialogElement>) => { if (e.currentTarget.isConnected && !e.currentTarget.open) onClose(); },
+    onClose: (e: SyntheticEvent<HTMLDialogElement>) => {
+      if (!e.currentTarget.isConnected || e.currentTarget.open) return;
+      if (held) e.currentTarget.showModal();
+      else onClose();
+    },
   };
 }
 
 /** A small window in the middle of the screen */
-export function Dialog({ title, onClose, children, role }: { title: string; onClose: () => void; children: ReactNode; role?: 'alertdialog' }) {
+export function Dialog({ title, onClose, held, children, role }: { title: ReactNode; onClose: () => void; held?: boolean; children: ReactNode; role?: 'alertdialog' }) {
   const id = useId();
   return (
-    <dialog {...useModal(onClose)} role={role} aria-labelledby={id} className="m-auto max-h-[calc(100dvh-24px)] w-[min(100%-24px,31.25rem)] max-w-none overflow-y-auto rounded-[28px] border border-line bg-card p-[20px] text-ink shadow-lifted backdrop:bg-[rgb(0_0_0/.5)] sm:p-7">
+    <dialog {...useModal(onClose, held)} role={role} aria-labelledby={id} className="m-auto max-h-[calc(100dvh-24px)] w-[min(100%-24px,31.25rem)] max-w-none overflow-y-auto rounded-[28px] border border-line bg-card p-[20px] text-ink shadow-lifted backdrop:bg-[rgb(0_0_0/.5)] sm:p-7">
       <h2 id={id} className="serif-26 text-balance">{title}</h2>
       {children}
     </dialog>

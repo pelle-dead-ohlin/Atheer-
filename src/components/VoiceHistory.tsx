@@ -25,7 +25,10 @@ export function DeedRow({ deed, now, children }: { deed: Deed; now: Date; childr
       case 'message': return w.did.message(d.text);
       case 'note': return w.did.note(d.text);
       case 'alert': return w.did.alert;
-      case 'back': return w.did.back('title' in d.deed ? d.deed.title : 'text' in d.deed ? d.deed.text : '');
+      case 'check': return w.did.check;
+      case 'buy': return w.did.buy(d.title);
+      case 'stock': return w.did.stock(d.title, d.left);
+      case 'back': return d.deed.kind === 'check' ? w.did.checkBack : w.did.back('title' in d.deed ? d.deed.title : 'text' in d.deed ? d.deed.text : '');
     }
   };
   const Icon = deed.kind === 'back' ? Undo2 : Check;

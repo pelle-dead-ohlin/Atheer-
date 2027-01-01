@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { useReminderAlarm } from '../hooks/useReminderAlarm';
 import { ReminderView } from '../lib/care';
 import { useLanguage } from '../lib/language';
+import { checkerOf } from '../lib/watch';
 import { clockTime } from '../lib/when';
 import { ReminderActions, ReminderTime, Row } from './Schedule';
 import { Button, KindPill, Said, useModal } from './ui';
@@ -15,6 +16,7 @@ type Alarm = ReturnType<typeof useReminderAlarm>;
 export function NowCard({ waiting, alarm, me, actions, titleId }: { waiting: ReminderView[]; alarm: Alarm; me: string; actions: ReminderActions; titleId?: string }) {
   const { w } = useLanguage();
   const [r, ...rest] = waiting;
+  const checking = [...new Set(waiting.flatMap(one => checkerOf(one)?.name || []))];
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
@@ -24,6 +26,7 @@ export function NowCard({ waiting, alarm, me, actions, titleId }: { waiting: Rem
       <h2 id={titleId} className="mt-2.5 serif-33"><Said>{r.title}</Said></h2>
       {r.state === 'missed' && <p className="mt-1 t-20 font-semibold text-amber">{w.notMarked}</p>}
       {r.state === 'due' && alarm.backAt && <p className="mt-1 t-20">{w.snoozed(clockTime(alarm.backAt))}</p>}
+      {checking.map(who => <p key={who} className="mt-1 t-20 snug wrap-anywhere">{w.care.checking(who)}</p>)}
       <div className="mt-4.5 flex flex-col gap-3">
         <Button data-first icon={Check} size="huge" onClick={() => actions.complete(r)}>{w.done}</Button>
         {alarm.ringing.length > 0 && <Button tone="quiet" size="large" onClick={alarm.snooze}>{w.snooze}</Button>}
