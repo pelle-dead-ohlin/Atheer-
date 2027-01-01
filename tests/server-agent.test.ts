@@ -18,9 +18,18 @@ const names = (about: object) => toolsFor(about).map(t => t.name);
 // ---- What the model is told
 
 test('each person gets their own tools', () => {
-  const read = ['read_schedule', 'read_notes', 'read_week', 'read_family'], both = ['add_reminder', 'mark_done', 'send_message'];
+  const read = ['read_schedule', 'read_notes', 'read_week', 'read_family'], both = ['add_reminder', 'mark_done', 'add_stock', 'send_message'];
   assert.deepEqual(names(context), [...read, ...both, 'keep_note', 'alert_family', 'take_back']);
-  assert.deepEqual(names(sara), [...read, ...both, 'add_note', 'alert_family', 'take_back']);
+  assert.deepEqual(names(sara), [...read, ...both, 'add_note', 'take_on', 'alert_family', 'take_back']);
+});
+
+test('the person being cared for is not offered take_on', () => {
+  assert.ok(!names(context).includes('take_on'));
+  assert.ok(names(context).includes('add_stock'));
+  assert.doesNotMatch(instructions(context), /take_on/);
+  assert.match(instructions(context), /add_stock: when/);
+  assert.match(instructions(sara), /- take_on: when they say that they will buy a medicine or check on "Fatima"\. add_stock: when they say that they bought some, or how many there are\. If more than one medicine fits, ask which one\./);
+  for (const one of [context, sara]) assert.match(instructions(one), /about_tablets_left and about_days_left .*Always say "about"\./);
 });
 
 test('can tell the family how someone is only during a check-in', () => {
@@ -33,7 +42,7 @@ test('can tell the family how someone is only during a check-in', () => {
 test('the page can do everything the model is offered', async () => {
   const save = async () => async () => {}, look = () => ({});
   const hands = {
-    clock: context.today, reminders: [], addReminder: save, markDone: save, sendMessage: save, addNote: save, keepNote() {}, alertFamily() {}, tellFamily() {},
+    clock: context.today, reminders: [], addReminder: save, markDone: save, sendMessage: save, addNote: save, takeOn: save, addStock: save, boxes: [], me: 'sara', keepNote() {}, alertFamily() {}, tellFamily() {},
     look: { schedule: look, notes: look, week: look, family: look }, looked() {},
   };
   for (const name of new Set([...names({ ...context, checkIn: true }), ...names(sara)])) {

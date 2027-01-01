@@ -63,7 +63,7 @@ export function Header({ children, end, wide = false }: { children?: ReactNode; 
           <Emblem />
           <p className={`flex min-w-min flex-wrap items-baseline gap-x-[7px] t-21 leading-[1.3] font-medium ${lang === 'ar' ? '' : 'tracking-[-.02em]'}`}>
             <span>{w.app}</span>
-            <span className="font-serif slanted font-(--title-weight) text-mark max-[21.8rem]:sr-only">{w.care}</span>
+            <span className="font-serif slanted font-(--title-weight) text-mark max-[21.8rem]:sr-only">{w.familyCare}</span>
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">{children}<LookSwitch />{end}</div>

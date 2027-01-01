@@ -1,6 +1,7 @@
 import { AlertType, EmergencyAlert, HealthLog, UserProfile, UserRole } from '../types';
 import { careClock, isSelfLog, ReminderView, words } from './care';
 import type { Week } from './doses';
+import type { Box } from './stock';
 
 // What the AI gets when it asks to look at something, and nothing more. No ids of people, no places, no addresses of
 // phones, and nobody's name unless it asked who is in the family. src/components/Privacy.tsx tells the family about it.
@@ -14,9 +15,18 @@ const there = (iso: string, timeZone?: string) => {
   return `${named(date)} ${time}`;
 };
 
-export const schedule = (reminders: ReminderView[]) => ({
-  reminders: reminders.slice(0, 40).map(({ id, title, type, time, date, ends, state, asks }) =>
-    ({ id, title, kind: type, time, ...(date ? { date } : {}), ...(ends ? { last_day: ends } : {}), state, ...(asks ? { atheer_asks: true } : {}) })),
+/**
+ * Reminders that share a box all show the same tablets. That someone will buy more, but not who. "about" is in the names,
+ * because the server can have older instructions than this page
+ */
+export const schedule = (reminders: ReminderView[], boxes: Box[] = []) => ({
+  reminders: reminders.slice(0, 40).map(({ id, title, type, time, date, ends, state, asks }) => {
+    const box = boxes.find(b => b.ids.includes(id));
+    return {
+      id, title, kind: type, time, ...(date ? { date } : {}), ...(ends ? { last_day: ends } : {}), state, ...(asks ? { atheer_asks: true } : {}),
+      ...(box ? { about_tablets_left: box.left, about_days_left: box.days } : {}), ...(box?.taker ? { someone_will_buy: true } : {}),
+    };
+  }),
 });
 
 export const notes = (logs: HealthLog[], timeZone?: string, most = 10) => ({

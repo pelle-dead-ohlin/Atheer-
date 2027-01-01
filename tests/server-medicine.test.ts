@@ -6,7 +6,7 @@ import { json, serve } from './fake-gemini';
 // Reads a photo of a medicine box or a prescription.
 
 const image = Buffer.from('a small photo').toString('base64');
-const medicine = { name: 'Metformin 500 mg', dose: '1 tablet after food', label: 'Take ONE tablet TWICE daily', how_often: 'every_day', times: ['08:00', '20:00'], times_printed: false, days: 0 };
+const medicine = { name: 'Metformin 500 mg', dose: '1 tablet after food', label: 'Take ONE tablet TWICE daily', how_often: 'every_day', times: ['08:00', '20:00'], times_printed: false, days: 0, pack: 30 };
 
 test('gives back what is on the photo', async t => {
   const { given, post } = await serve(t, medicineRoute, json({ medicines: [medicine] }));
@@ -15,6 +15,9 @@ test('gives back what is on the photo', async t => {
   assert.deepEqual(await res.json(), { medicines: [medicine] });
   assert.deepEqual((given[0].contents as { parts: object[] }[])[0].parts[0], { inlineData: { data: image, mimeType: 'image/jpeg' } });
   assert.match(String(given[0].config!.systemInstruction), /Arabic/);
+  const schema = given[0].config!.responseSchema as { properties: { medicines: { items: { required: string[]; properties: object } } } };
+  assert.ok(schema.properties.medicines.items.required.includes('pack'));
+  assert.ok('pack' in schema.properties.medicines.items.properties);
 });
 
 test('a photo without a medicine is an answer too', async t => {

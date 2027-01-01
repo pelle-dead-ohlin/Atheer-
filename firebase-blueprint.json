@@ -84,7 +84,29 @@
         "completedByName": { "type": "string" },
         "timestamp": { "type": "string", "format": "date-time" },
         "status": { "type": "string", "enum": ["pending", "completed", "missed"] },
-        "voiceNotice": { "type": "boolean", "description": "Whether to use voice alert" }
+        "voiceNotice": { "type": "boolean", "description": "Whether to use voice alert" },
+        "stock": {
+          "type": "object",
+          "description": "The tablets of a medicine at home. Missing if nobody has counted them",
+          "properties": {
+            "box": { "type": "string", "description": "Reminders with the same one share the tablets" },
+            "count": { "type": "number", "description": "How many there were at the last count" },
+            "at": { "type": "string", "format": "date-time", "description": "Of that count" },
+            "each": { "type": "number", "description": "Taken each time, in steps of 0.5" },
+            "taker": { "type": "object", "description": "Who will buy more: uid, name and at" },
+            "told": { "type": "string", "enum": ["low", "last"], "description": "What the family has already been warned of" },
+            "toldAt": { "type": "string", "format": "date-time", "description": "When it was" }
+          }
+        },
+        "watch": {
+          "type": "object",
+          "description": "About a medicine that nobody marked",
+          "properties": {
+            "day": { "type": "string", "format": "date", "description": "Of the dose it is about" },
+            "told": { "type": "string", "format": "date-time", "description": "When the family was told. Missing if it was not" },
+            "taker": { "type": "object", "description": "Who will check on the person being cared for: uid, name and at" }
+          }
+        }
       },
       "required": ["elderlyId", "title", "type", "time", "status"]
     },

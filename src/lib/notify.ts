@@ -63,14 +63,17 @@ export async function askForNotifications() {
   await navigator.serviceWorker?.register(import.meta.env.BASE_URL + 'sw.js');
 }
 
-export async function showNotification(title: string, body: string, tag: string) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+/** `silent`: only takes the place of one that was shown before, and does not stay until it is answered. Resolves to whether it is shown. */
+export async function showNotification(title: string, body: string, tag: string, silent = false): Promise<boolean> {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   try {
     const registration = await navigator.serviceWorker?.getRegistration();
-    if (registration) await registration.showNotification(title, { body, tag, requireInteraction: true });
-    else new Notification(title, { body, tag });
+    if (registration) await registration.showNotification(title, { body, tag, silent, requireInteraction: !silent });
+    else new Notification(title, { body, tag, silent });
+    return true;
   } catch (err) {
     console.warn('Notification not shown:', err);
+    return false;
   }
 }
 

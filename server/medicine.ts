@@ -17,6 +17,7 @@ For every medicine on the photo:
 - times: only for every_day. The times on the photo as HH:mm. If the photo only says how many times a day: 08:00 for once, 08:00 and 20:00 for twice, 08:00, 14:00 and 20:00 for three times, 08:00, 12:00, 16:00 and 20:00 for four times, 21:00 for the evening and 22:00 for bedtime. Otherwise empty.
 - times_printed: true only if clock times are on the photo.
 - days: for how many days it is taken, if the photo says so (a week is 7). Otherwise 0. The number of tablets in a box is not a number of days.
+- pack: how many tablets or capsules are in the box, only if that number is printed. Otherwise 0. Never work it out.
 
 Usual short forms: OD once a day (but on eye drops the right eye), BD or BID twice a day, TDS or TID three times, QDS or QID four times, OM in the morning, ON or HS at bedtime, PRN when needed, AC before food, PC after food.
 
@@ -32,6 +33,7 @@ const MEDICINE = {
   times: { type: Type.ARRAY, items: { type: Type.STRING } },
   times_printed: { type: Type.BOOLEAN },
   days: { type: Type.INTEGER },
+  pack: { type: Type.INTEGER },
 };
 const MEDICINES = { type: Type.ARRAY, items: { type: Type.OBJECT, properties: MEDICINE, required: Object.keys(MEDICINE), propertyOrdering: Object.keys(MEDICINE) } };
 

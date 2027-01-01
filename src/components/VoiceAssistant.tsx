@@ -2,6 +2,7 @@ import { FormEvent, KeyboardEvent, useEffect, useId, useRef, useState } from 're
 import { Mic, Send, Smile } from 'lucide-react';
 import { useVoice } from '../hooks/useVoice';
 import { useLanguage } from '../lib/language';
+import { COUNTED_SINCE } from '../lib/tools';
 import { WORDS } from '../lib/words';
 import { UserProfile } from '../types';
 import { useAsk } from './Ask';
@@ -39,7 +40,7 @@ export default function VoiceAssistant({ voice, asks, checkIn, profile, members,
   onClose: () => void;
 }) {
   const { w, voiceLang, setVoiceLang } = useLanguage();
-  const { save } = useAsk();
+  const { save, tell } = useAsk();
   const id = useId();
   const { state, problem, asked, heard, answer, deeds, looked, start, stop, write, undo } = voice;
   const [writing, setWriting] = useState(!!asks);
@@ -68,7 +69,10 @@ export default function VoiceAssistant({ voice, asks, checkIn, profile, members,
   const undone = deeds.flatMap(d => (d.deed.kind === 'back' ? d.deed.deed : []));
   const undoIt = async (one: string) => {
     setUndoing(one);
-    await save(() => undo(one), w.fail.undo);
+    await save(() => undo(one).catch(err => {
+      if (err.message !== COUNTED_SINCE) throw err;
+      tell(w.care.countedSince); // trying again would not help
+    }), w.fail.undo);
     setUndoing('');
   };
 

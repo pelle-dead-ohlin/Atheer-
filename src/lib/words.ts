@@ -22,7 +22,7 @@ const en = {
   other: 'العربية', // the other language, in its own name
   otherLang: 'ar' as Lang,
 
-  title: 'Atheer Family Care', app: 'Atheer', care: 'Family Care', loading: 'Opening Atheer…', noConnection: 'No connection. Atheer will open as soon as it’s back.',
+  title: 'Atheer Family Care', app: 'Atheer', familyCare: 'Family Care', loading: 'Opening Atheer…', noConnection: 'No connection. Atheer will open as soon as it’s back.',
   close: 'Close', cancel: 'Cancel', back: 'Back', on: 'On', off: 'Off', show: 'Show', hide: 'Hide', save: 'Save', saving: 'Saving…',
   ok: 'OK', yes: 'Yes', comma: ', ', you: 'you',
   dark: 'Dark colours', buttons: 'Language, voice and chat', chat: 'Chat', talkTo: 'Talk to Atheer',
@@ -164,6 +164,8 @@ const en = {
     message: (text: string) => `Sent to the family: “${own(text)}”`,
     note: (text: string) => `Added a note: “${own(text)}”`,
     alert: 'Asked the family for help',
+    check: 'Will check on this', checkBack: 'Taken back: checking on this',
+    buy: (title: string) => `Will buy: ${own(title)}`, stock: (title: string, n: number) => `Counted: ${own(title)}, about ${n} left`,
     back: (what: string) => `Taken back: ${own(what)}`,
   },
   until: (day: string) => `until ${day}`, everyDay: (time: string) => `every day at ${time}`, onDay: (day: string, time: string) => `${day} at ${time}`,
@@ -186,6 +188,25 @@ const en = {
     told: 'Your family has been told that you have not answered yet.',
   },
 
+  // ---- Medicines nobody has marked, and tablets that run out. "Not marked" is all Atheer knows: never "not taken"
+  care: {
+    missedTitle: 'Not marked as taken', missedLine: (name: string, titles: string) => `${own(name)} may have missed: ${own(titles)}`,
+    missedPush: (name: string, time: string, titles: string) => `${own(name)} may have missed, at ${time}: ${own(titles)}`, // it can arrive late
+    mayHaveMissed: (name: string) => `${own(name)} may have missed these medicines.`, // for one: `mayHaveMissed` in the schedule
+    check: (name: string) => `I’ll check on ${own(name)}`, checking: (who: string) => `${own(who)} is checking`,
+    youChecking: 'You are checking', stop: 'I can’t after all',
+    taken: 'Taken', markedBy: (who: string, time: string) => `Marked by ${own(who)} at ${time}`,
+    lowTitle: 'Running low',
+    lowText: (title: string, days: number) => `${own(title)}: ${days < 1 ? 'less than a day' : `about ${days} ${count(days, 'day', 'days')}`} left`,
+    buy: 'I’ll get it', buying: (who: string) => `${own(who)} will get it`, youBuying: 'You will get it',
+    bought: 'Bought it', howManyBought: 'How many did you buy?',
+    count: 'How many are there now?', each: 'Taken each time',
+    optional: 'Optional. Atheer then warns you before they run out.',
+    left: (n: number) => `about ${n} left`,
+    slow: 'The connection is slow. This should be saved once the connection is back, as long as Atheer stays open. You don’t need to enter it again.',
+    countedSince: 'Somebody has counted these tablets since then. That count stays.',
+  },
+
   // ---- What Atheer can see. Privacy.tsx says what these words have to agree with.
   privacy: {
     title: 'What Atheer can see, and who sees it', link: 'What Atheer can see',
@@ -194,7 +215,7 @@ const en = {
     family: 'The family', ai: 'The AI',
     items: [
       { what: 'What you say or write to Atheer', family: 'Can read it, with the answer.', ai: 'Gets your words, and what was said just before.' },
-      { what: 'The schedule and the medicines', family: 'Sees them, and what was marked and when.', ai: 'Looks when it needs them for an answer, and gets the last two weeks for the weekly summary.' },
+      { what: 'The schedule and the medicines', family: 'Sees them, what was marked and when, how many tablets are left, and who is taking care of it.', ai: 'Looks at them and at how many tablets are left, and for how many days, when it needs them for an answer. It learns whether someone will buy more, but not who. It gets the last two weeks for the weekly summary.' },
       { what: 'Notes about how someone is', family: 'Can read them.', ai: 'Looks at the latest ten when it needs them, and gets those of the week for the weekly summary. It learns whether the family wrote them, but not who.' },
       { what: 'The family chat', family: 'Can read it.', ai: 'Never sees it. It writes a message there only when you ask for one.' },
       { what: 'Where someone is', family: 'Sees it while that person has “Share my location” on, and when the person being cared for calls for help.', ai: 'Never gets it.' },
@@ -227,6 +248,7 @@ const en = {
       'As Sara, move the daily check-in to the next minute. Then Atheer asks Fatima how she is.',
       'As Sara, add a reminder from a photo of a medicine box.',
       'As Sara, see the week, and print the page for the doctor.',
+      'As Sara, tap “I’ll check on Fatima” or “I’ll get it” on the amber cards.',
     ],
     leave: 'Leave the sample family',
   },
@@ -247,6 +269,7 @@ const en = {
     someDays: 'This is not for every day, so Atheer adds nothing for it. You can add it by hand for each day it is taken.',
     whenNeeded: 'Only when needed, so there is nothing to remind of.',
     addTime: 'Add a time', removeTime: (time: string) => `Remove ${time}`, lastDay: 'Last day', include: 'Add this medicine',
+    printed: 'This is the number on the photo. Change it if there are more or fewer now.',
     add: (n: number): string => (n === 1 ? 'Add 1 reminder' : `Add ${n} reminders`),
   },
 
@@ -334,7 +357,7 @@ export type Words = typeof en;
 const ar: Words = {
   lang: 'ar', dir: 'rtl', other: 'English', otherLang: 'en',
 
-  title: 'أثير، رعاية العائلة', app: 'أثير', care: 'رعاية العائلة', loading: 'جارٍ فتح أثير…', noConnection: 'لا يوجد اتصال بالإنترنت. سيُفتح أثير تلقائيًا عند عودة الاتصال.',
+  title: 'أثير، رعاية العائلة', app: 'أثير', familyCare: 'رعاية العائلة', loading: 'جارٍ فتح أثير…', noConnection: 'لا يوجد اتصال بالإنترنت. سيُفتح أثير تلقائيًا عند عودة الاتصال.',
   close: 'إغلاق', cancel: 'إلغاء', back: 'رجوع', on: 'مفعّل', off: 'متوقف', show: 'إظهار', hide: 'إخفاء', save: 'حفظ', saving: 'جارٍ الحفظ…',
   ok: 'حسنًا', yes: 'نعم', comma: '، ', you: 'أنت',
   dark: 'ألوان داكنة', buttons: 'اللغة والصوت والمحادثة', chat: 'المحادثة', talkTo: 'التحدث إلى أثير',
@@ -465,6 +488,8 @@ const ar: Words = {
     message: text => `أُرسل إلى العائلة: «${own(text)}»`,
     note: text => `أُضيفت ملاحظة: «${own(text)}»`,
     alert: 'طلب المساعدة من العائلة',
+    check: 'ستتم متابعة الأمر', checkBack: 'تم التراجع عن متابعة الأمر',
+    buy: title => `سيتم شراء: ${own(title)}`, stock: (title, n) => `تم التحديث: ${own(title)}، المتبقي حوالي ${n}`,
     back: what => `تم التراجع عن: ${own(what)}`,
   },
   until: day => `حتى ${day}`, everyDay: time => `كل يوم الساعة ${time}`, onDay: (day, time) => `${day}، الساعة ${time}`,
@@ -485,6 +510,24 @@ const ar: Words = {
     told: 'تم إبلاغ عائلتك بعدم وصول إجابة بعد.',
   },
 
+  care: {
+    missedTitle: 'لم يتم تأكيد أخذ الدواء', missedLine: (name, titles) => `ربما فات ${own(name)}: ${own(titles)}`,
+    missedPush: (name, time, titles) => `ربما فات ${own(name)} الساعة ${time}: ${own(titles)}`,
+    mayHaveMissed: name => `ربما فاتت ${own(name)} هذه الأدوية.`,
+    check: name => `سأطمئن على ${own(name)}`, checking: who => `${own(who)} يتابع الأمر`,
+    youChecking: 'أنت تتابع الأمر', stop: 'لا أستطيع',
+    taken: 'تم أخذه', markedBy: (who, time) => `تم التأكيد من ${own(who)} الساعة ${time}`,
+    lowTitle: 'أوشك على النفاد',
+    lowText: (title, days) => `${own(title)}: يكفي ${days < 1 ? 'أقل من يوم' : `حوالي ${days === 1 ? 'يوم واحد' : days === 2 ? 'يومين' : `${days} أيام`}`}`,
+    buy: 'سأشتريه', buying: who => `${own(who)} سيشتريه`, youBuying: 'أنت ستشتريه',
+    bought: 'تم الشراء', howManyBought: 'كم اشتريت؟',
+    count: 'كم المتبقي الآن؟', each: 'الكمية في كل مرة',
+    optional: 'اختياري. سينبهك أثير قبل نفاد الدواء.',
+    left: n => `المتبقي حوالي ${n}`,
+    slow: 'الاتصال بطيء. من المفترض أن يتم الحفظ عند عودة الاتصال، ما دام أثير مفتوحًا. لا حاجة إلى إدخال العدد مرة أخرى.',
+    countedSince: 'تم تحديث عدد الحبوب بعد ذلك. سيبقى العدد الأخير.',
+  },
+
   privacy: {
     title: 'ما الذي يراه أثير، ومن يراه', link: 'ما الذي يراه أثير',
     talk: 'يمكن لجميع أفراد عائلتك قراءة ما يقال لأثير.',
@@ -492,7 +535,7 @@ const ar: Words = {
     family: 'العائلة', ai: 'الذكاء الاصطناعي',
     items: [
       { what: 'ما يقال أو يكتب لأثير', family: 'يمكنها قراءته مع الإجابة.', ai: 'تصله الكلمات وما قيل قبلها مباشرة.' },
-      { what: 'الجدول والأدوية', family: 'تراها، وترى ما تم تأكيده ومتى.', ai: 'يطّلع عليها عند الحاجة للإجابة، ويصله الأسبوعان الأخيران لكتابة الملخص الأسبوعي.' },
+      { what: 'الجدول والأدوية', family: 'تراها، وترى ما تم تأكيده ومتى، وعدد الحبوب المتبقية، ومن يتابع الأمر.', ai: 'يطّلع عليها وعلى عدد الحبوب المتبقية وكم يومًا تكفي عند الحاجة للإجابة. ويعرف إن كان أحد سيشتري المزيد، دون اسمه. ويصله الأسبوعان الأخيران لكتابة الملخص الأسبوعي.' },
       { what: 'ملاحظات عن الحال', family: 'يمكنها قراءتها.', ai: 'يطّلع على آخر عشر ملاحظات عند الحاجة، وتصله ملاحظات الأسبوع لكتابة الملخص. يعرف إن كانت من العائلة، دون اسم كاتبها.' },
       { what: 'محادثة العائلة', family: 'يمكنها قراءتها.', ai: 'لا يراها أبدًا. يكتب فيها رسالة فقط عند طلب ذلك.' },
       { what: 'المكان', family: 'تراه عند تفعيل «مشاركة موقعي» من صاحب الجهاز، وعند طلب المساعدة من الشخص الذي ترعاه العائلة.', ai: 'لا يصله أبدًا.' },
@@ -524,6 +567,7 @@ const ar: Words = {
       'من شاشة سارة: تغيير وقت الاطمئنان اليومي إلى الدقيقة القادمة. عندها يسأل أثير فاطمة عن حالها.',
       'من شاشة سارة: إضافة تذكير من صورة علبة دواء.',
       'من شاشة سارة: عرض الأسبوع وطباعة الورقة للطبيب.',
+      'من شاشة سارة: الضغط على «سأطمئن على Fatima» أو «سأشتريه» في البطاقات الكهرمانية.',
     ],
     leave: 'الخروج من العائلة الخيالية',
   },
@@ -543,6 +587,7 @@ const ar: Words = {
     someDays: 'هذا الدواء ليس يوميًا، لذلك لا يضيف أثير شيئًا له. يمكن إضافته يدويًا لكل يوم يؤخذ فيه.',
     whenNeeded: 'عند الحاجة فقط، لذلك لا يوجد تذكير.',
     addTime: 'إضافة وقت', removeTime: time => `إزالة ${time}`, lastDay: 'آخر يوم', include: 'إضافة هذا الدواء',
+    printed: 'هذا هو العدد المكتوب في الصورة. يرجى تغييره إذا كان المتبقي الآن أكثر أو أقل.',
     add: n => (n === 1 ? 'إضافة تذكير واحد' : n === 2 ? 'إضافة تذكيرين' : `إضافة ${n} ${n > 2 && n < 11 ? 'تذكيرات' : 'تذكيرًا'}`),
   },
 

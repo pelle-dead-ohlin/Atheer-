@@ -1,6 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { NewReminder } from '../lib/actions';
 import { useLanguage } from '../lib/language';
+import { givenStock } from '../lib/stock';
+import { StockFields } from './CareCards';
 import { PhotoButton } from './PhotoReminders';
 import { Button, Choices, Dialog, field, KIND_ICONS } from './ui';
 
@@ -15,14 +17,18 @@ export default function ReminderForm({ today, forName, onAdd, onPhoto, onClose }
 }) {
   const { w } = useLanguage();
   const [form, setForm] = useState<NewReminder & { date: string }>({ title: '', time: '09:00', type: 'medication', repeat: 'daily', date: today });
+  const [stock, setStock] = useState({ count: '', each: '1' });
   const [state, setState] = useState<'writing' | 'saving' | 'failed'>('writing');
   const set = (changes: Partial<typeof form>) => setForm(f => ({ ...f, ...changes }));
 
+  // The family counts the tablets, and only what is taken every day can run low
+  const counts = !!forName && form.type === 'medication' && form.repeat === 'daily';
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setState('saving');
     try {
-      await onAdd(form);
+      const given = counts && givenStock(stock.count, stock.each);
+      await onAdd({ ...form, ...(given ? { stock: given } : {}) });
       onClose();
     } catch (err) {
       console.error('Could not add the reminder:', err);
@@ -66,6 +72,7 @@ export default function ReminderForm({ today, forName, onAdd, onPhoto, onClose }
             </label>
           )}
         </div>
+        {counts && <StockFields {...stock} onChange={changes => setStock(s => ({ ...s, ...changes }))} />}
         {state === 'failed' && <p role="alert" className="font-semibold text-alert">{w.fail.save} {w.again}</p>}
         <div className="flex flex-wrap gap-2.5">
           <Button type="submit" className="grow" disabled={state === 'saving' || !form.title.trim()}>{state === 'saving' ? w.saving : w.addToSchedule}</Button>

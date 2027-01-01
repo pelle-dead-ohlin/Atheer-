@@ -2,9 +2,11 @@ import { Bell, Smile } from 'lucide-react';
 import { resolveAlert, setGoing } from '../lib/actions';
 import { needsSomeone, todayProgress } from '../lib/care';
 import { useLanguage } from '../lib/language';
+import { Need } from '../lib/watch';
 import { clockTime, isToday } from '../lib/when';
 import { EmergencyAlert, UserProfile } from '../types';
 import { useAsk } from './Ask';
+import { NeedLine } from './CareCards';
 import CheckInRow from './CheckInRow';
 import { AlertCard, Coming, helpTitle } from './EmergencyPanel';
 import { FamilyRow } from './FamilyPanel';
@@ -34,9 +36,11 @@ function CallForHelp({ alert, small, home }: { alert: EmergencyAlert; small: boo
 }
 
 /** A family member's screen: what needs someone, the day, the map and the notes. */
-export default function FamilyHome({ home, elders, onCareFor, zoneNote, onCheckIn, turnOnAlerts }: {
+export default function FamilyHome({ home, elders, others, onCareFor, zoneNote, onCheckIn, turnOnAlerts }: {
   home: HomeProps;
   elders: UserProfile[];
+  /** Who else has something overdue or running low */
+  others: Need[];
   onCareFor: (uid: string) => void;
   zoneNote?: string;
   /** At what time Atheer asks how they are, or null for not at all */
@@ -49,16 +53,21 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote, onCheckI
   const { profile, caredFor, people, members, reminders, logs, alerts, now, open } = home;
   const today = logs.find(l => l.data?.line && isToday(l.timestamp, now)); // how they are, from the check-in
 
-  const { missed, due } = todayProgress(reminders), next = reminders.find(r => r.state === 'upcoming' && r.time);
-  const calm = alerts.length === 0 && needsSomeone(reminders).length === 0;
+  const low = home.boxes.filter(b => b.level), late = home.overdue.length;
+  const { missed, due } = todayProgress(reminders.filter(r => !home.overdue.includes(r))), next = reminders.find(r => r.state === 'upcoming' && r.time);
+  const fine = alerts.length === 0 && needsSomeone(reminders).length === 0 && low.length === 0, calm = fine && others.length === 0;
+  const needs = others.map(need => <NeedLine key={need.elder.uid} need={need} onOpen={() => onCareFor(need.elder.uid)} />);
+  const below = !wide && alerts.length > 0 && needs.length > 0; // on a phone nothing amber stands above a call for help
   const overview = (
     <div>
       <h1 className={`lang-ar:tracking-normal ${wide ? 'serif-34' : 'serif-32'} tracking-[-.01em]`}>{w.overview}</h1>
-      {(caredFor || alerts.length > 0) && (
+      {(caredFor || alerts.length > 0) && (calm || !fine) && (
         <Status colour={alerts.length ? 'alert' : calm ? 'live' : 'amber'} className="mt-1.5">
-          {alerts.length ? w.openAlerts(alerts.length) : due ? w.due(due) : missed ? w.missed(missed) : w.clear}
+          {alerts.length ? w.openAlerts(alerts.length) : late ? w.missed(late + missed) : due ? w.due(due) : missed ? w.missed(missed)
+            : low.length === 1 ? w.care.lowText(low[0].title, low[0].days) : low.length ? w.care.lowTitle : w.clear}
         </Status>
       )}
+      {!below && needs}
       {today?.data.line && (
         <p className="mt-2 flex items-start gap-2 t-18 snug font-medium">
           <Smile aria-hidden className="mt-[.12em] size-[1.2em] shrink-0 text-checkin" strokeWidth={2.1} />
@@ -90,7 +99,7 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote, onCheckI
   );
   const day = caredFor ? (
     <>
-      <Schedule key={caredFor.uid} reminders={reminders} name={caredFor.displayName} me={profile.displayName} wide={wide} note={zoneNote} actions={home.actions} />
+      <Schedule key={caredFor.uid} reminders={reminders} overdue={home.overdue} name={caredFor.displayName} profile={profile} wide={wide} note={zoneNote} actions={home.actions} onCheck={home.care.check} boxes={home.boxes} onBuy={home.care.buy} onBought={home.care.bought} onCount={home.care.count} />
       <CheckInRow name={caredFor.displayName} checkIn={reminders.find(r => r.asks)} onSet={onCheckIn} onOff={() => onCheckIn(null)} />
     </>
   ) : (
@@ -119,6 +128,7 @@ export default function FamilyHome({ home, elders, onCareFor, zoneNote, onCheckI
       <main className={`${column} flex flex-1 flex-col gap-4.5 pt-5 pb-6.5`}>
         {overview}
         {calls}
+        {below && <div>{needs}</div>}
         {quiet}
         <Card className="px-4.5 pt-4 pb-2">{day}</Card>
         {week && <Card>{week}</Card>}

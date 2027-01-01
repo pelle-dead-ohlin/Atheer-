@@ -1,12 +1,15 @@
 import {
-  addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch,
+  addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, runTransaction, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { db } from '../components/FirebaseProvider';
-import { AlertType, EmergencyAlert, Family, Reminder, Summary, UserProfile, UserRole } from '../types';
+import { AlertType, EmergencyAlert, Family, Reminder, Stock, Summary, Taker, UserProfile, UserRole } from '../types';
 import { CareClock, firstDay, ReminderView } from './care';
 import type { Line } from './checkin';
 import { lastMark } from './doses';
 import { ring } from './push';
+import type { Wrote } from './shown';
+import { Box, buyerOf, buying, newStocks, recounted, refilled, uncounted, warned } from './stock';
+import { Missed, stillOpen } from './watch';
 
 /** Off: asking for help alerts the family and phones nobody. Set to true to bring the call button back. */
 export const EMERGENCY_CALLS: boolean = false;
@@ -138,12 +141,12 @@ export async function callsSince(familyId: string, elderlyId: string, since: Dat
 
 // ---- Reminders ---------------------------------------------------------------------
 
-export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type' | 'asks' | 'ends'> & { repeat: 'daily' | 'once'; date?: string };
+export type NewReminder = Pick<Reminder, 'title' | 'time' | 'type' | 'asks' | 'ends'> & { repeat: 'daily' | 'once'; date?: string; stock?: { count?: number; each: number } };
 
 const reminder = (familyId: string, id: string) => doc(db, 'families', familyId, 'reminders', id);
 
 /** `clock`: the day and the time where they live */
-const newReminder = (elderlyId: string, r: NewReminder, clock: CareClock) => ({
+const newReminder = (elderlyId: string, r: NewReminder, clock: CareClock, stock?: Stock) => ({
   elderlyId,
   title: r.title.trim(),
   time: r.time,
@@ -152,21 +155,26 @@ const newReminder = (elderlyId: string, r: NewReminder, clock: CareClock) => ({
   ...(r.repeat === 'once' ? { date: r.date } : {}),
   ...(r.asks ? { asks: true } : {}),
   ...(r.ends ? { ends: r.ends } : {}),
+  ...(stock ? { stock } : {}),
   starts: r.repeat === 'once' ? r.date : firstDay(r.time, clock),
   status: 'pending',
   voiceNotice: true,
   timestamp: new Date().toISOString(),
 });
 
-export const addReminder = (familyId: string, elderlyId: string, r: NewReminder, clock: CareClock) =>
-  addDoc(collection(db, 'families', familyId, 'reminders'), newReminder(elderlyId, r, clock));
-
-/** All of them, or none */
-export function addReminders(familyId: string, elderlyId: string, reminders: NewReminder[], clock: CareClock) {
-  const batch = writeBatch(db);
-  for (const r of reminders) batch.set(doc(collection(db, 'families', familyId, 'reminders')), newReminder(elderlyId, r, clock));
-  return batch.commit();
+/** All of them, or none. `theirs`: the reminders of this person as they are saved, because a medicine shares its box with those */
+export async function addReminders(familyId: string, elderlyId: string, reminders: NewReminder[], clock: CareClock, theirs: Reminder[]): Promise<string[]> {
+  const batch = writeBatch(db), { stocks, changed } = newStocks(elderlyId, reminders, theirs, clock.date);
+  const refs = reminders.map(() => doc(collection(db, 'families', familyId, 'reminders')));
+  reminders.forEach((r, i) => batch.set(refs[i], newReminder(elderlyId, r, clock, stocks[i])));
+  for (const { id, stock } of changed) batch.update(reminder(familyId, id), { stock });
+  await batch.commit();
+  return refs.map(ref => ref.id);
 }
+
+/** Gives back its id */
+export const addReminder = async (familyId: string, elderlyId: string, r: NewReminder, clock: CareClock, theirs: Reminder[]) =>
+  (await addReminders(familyId, elderlyId, [r], clock, theirs))[0];
 
 /** Marks it as done for `r.day`, which just after midnight can be yesterday. Every mark is kept. */
 export function completeReminder(profile: UserProfile, r: ReminderView) {
@@ -210,6 +218,108 @@ export const removeReminder = (familyId: string, r: Reminder, today: string) =>
   (r.type === 'medication' && (r.history || (r.starts || today) < today) ? updateDoc(reminder(familyId, r.id), { removedOn: today }) : deleteReminder(familyId, r.id));
 
 export const deleteReminder = (familyId: string, id: string) => deleteDoc(reminder(familyId, id));
+
+// ---- Missed and low medicine ----------------------------------------------------------
+
+type Fields = Partial<Pick<Reminder, 'stock' | 'watch'>>;
+type Update = (id: string, field: keyof Fields, value: Fields[keyof Fields]) => void;
+
+/**
+ * These reminders as the database has them now, or nothing for one that is gone. Then `change` writes, all of it or none,
+ * and `wrote` is what. Without a value the field goes.
+ */
+const withFresh = <T>(familyId: string, ids: string[], change: (fresh: (Reminder | undefined)[], update: Update) => T): Promise<{ given: T; wrote: Wrote[] }> =>
+  runTransaction(db, async t => {
+    const found = await Promise.all(ids.map(id => t.get(reminder(familyId, id))));
+    const fresh = found.map(d => (d.exists() ? { id: d.id, ...d.data() } as Reminder : undefined)), wrote: Wrote[] = [];
+    const given = change(fresh, (id, field, is) => {
+      t.update(reminder(familyId, id), { [field]: is || deleteField() });
+      wrote.push({ id, field, was: fresh.find(r => r?.id === id)?.[field], is });
+    });
+    return { given, wrote };
+  });
+
+/** The same for every reminder that takes from a box, also those that this device does not know of yet, and removed ones. And for `others` */
+async function withBox<T>(familyId: string, box: string, change: (fresh: Reminder[], update: Update) => T, others: string[] = []): Promise<{ given: T; wrote: Wrote[] }> {
+  const { docs } = await getDocs(query(collection(db, 'families', familyId, 'reminders'), where('stock.box', '==', box)));
+  return withFresh(familyId, [...new Set([...docs.map(d => d.id), ...others])], (fresh, update) => change(fresh.filter(r => !!r), update));
+}
+
+const takerNow = (profile: UserProfile): Taker => ({ uid: profile.uid, name: profile.displayName, at: new Date().toISOString() });
+
+/** Of several devices that want to tell the family, one gets the reminders back. The others get what is left, usually nothing. */
+export const claimMissed = async (familyId: string, m: Missed): Promise<ReminderView[]> =>
+  (await withFresh(familyId, m.reminders.map(r => r.id), (fresh, update) => m.reminders.filter((r, i) => {
+    const one = fresh[i];
+    if (!one || !stillOpen(one, m.day, m.time)) return false;
+    const taker = one.watch?.day === m.day && one.watch.taker;
+    update(r.id, 'watch', { day: m.day, told: new Date().toISOString(), ...(taker ? { taker } : {}) });
+    return true;
+  }))).given;
+
+/** The same for a box. Nothing if somebody has counted or bought more in the meantime. */
+export const claimLow = async (familyId: string, box: Box): Promise<'low' | 'last' | undefined> =>
+  (await withBox(familyId, box.box, (fresh, update) => {
+    const mine = warned(box, fresh);
+    for (const { id, stock } of mine) update(id, 'stock', stock);
+    return mine.length > 0 ? box.level : undefined;
+  })).given;
+
+/**
+ * This person will check on them, or can't after all. Read first: another device may just have told the family, and
+ * writing over that would tell them twice. `given` is who was checking on each before. With that as `before`, whoever
+ * this person took over from has it again.
+ */
+export const setChecking = (profile: UserProfile, rs: ReminderView[], on: boolean, before: (Taker | undefined)[] = []) =>
+  withFresh(profile.familyId, rs.map(r => r.id), (fresh, update) => rs.map((r, i): Taker | undefined => {
+    const one = fresh[i];
+    if (!one) return undefined;
+    const { taker, ...watch } = one.watch?.day === r.day ? one.watch : { day: r.day, taker: undefined };
+    const next = on ? takerNow(profile) : before[i];
+    if (on || taker?.uid === profile.uid) update(r.id, 'watch', { ...watch, ...(next ? { taker: next } : {}) });
+    return taker;
+  }));
+
+/** The same for buying more. Nothing is written if somebody has counted or bought more in the meantime. */
+export const setBuying = (profile: UserProfile, box: Box, on: boolean, before?: Taker) =>
+  withBox(profile.familyId, box.box, (fresh, update): Taker | undefined => {
+    const taker = buyerOf(box, fresh);
+    if (!on && taker?.uid !== profile.uid) return taker;
+    for (const { id, stock } of buying(box, fresh, on ? takerNow(profile) : before)) update(id, 'stock', stock);
+    return taker;
+  });
+
+/**
+ * Saves a new count, and gives back how to undo it: every reminder as it was in `before`. If somebody has counted since,
+ * undo leaves that, and gives it back as `wrote`, so that this device can wait until it shows it.
+ */
+async function saveCount(familyId: string, before: Reminder[], written: { id: string; stock: Stock }[]) {
+  const batch = writeBatch(db);
+  for (const { id, stock } of written) batch.update(reminder(familyId, id), { stock });
+  await batch.commit();
+  return {
+    wrote: written.map(({ id, stock }): Wrote => ({ id, field: 'stock', was: before.find(r => r.id === id)?.stock, is: stock })),
+    undo: async () => {
+      const { given: since, wrote } = await withBox(familyId, written[0].stock.box, (fresh, update) => {
+        const back = uncounted(before, written, fresh);
+        for (const { id, stock } of back || []) update(id, 'stock', stock);
+        return back ? undefined : fresh;
+      }, written.map(r => r.id));
+      return {
+        refused: !!since,
+        wrote: since ? since.map((r): Wrote => ({ id: r.id, field: 'stock', was: written.find(one => one.id === r.id)?.stock, is: r.stock })) : wrote,
+      };
+    },
+  };
+}
+
+/** Somebody has counted the tablets that all of these are taken from. Without `each`, every one keeps its own. */
+export const setStock = (familyId: string, rs: Reminder[], count: number, each?: number) =>
+  saveCount(familyId, rs, recounted(rs, count, each));
+
+/** Somebody has bought more */
+export const addStock = (familyId: string, box: Box, all: Reminder[], bought: number) =>
+  saveCount(familyId, all, refilled(box, all, bought));
 
 // ---- Health logs ---------------------------------------------------------------------
 

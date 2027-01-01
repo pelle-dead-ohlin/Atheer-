@@ -5,6 +5,7 @@ import { postAsUser } from '../lib/api';
 import { canRemind, Draft, draftsFrom, ReadMedicine, remindersOf } from '../lib/drafts';
 import { useLanguage } from '../lib/language';
 import { shrink } from '../lib/photo';
+import { StockFields } from './CareCards';
 import { column, Panel } from './Frame';
 import { Button, Card, field, RoundButton, Said, Switch, TextButton } from './ui';
 
@@ -28,7 +29,8 @@ export function PhotoButton({ tone, className, children, onPhoto }: { tone?: 'qu
 function DraftCard({ draft, today, onChange }: { draft: Draft; today: string; onChange: (changes: Partial<Draft>) => void }) {
   const { w } = useLanguage();
   const [course] = useState(!!draft.ends); // the field stays while it is being changed
-  const { title, label, times, howOften } = draft;
+  const [printed] = useState(draft.count);
+  const { title, label, times, howOften, count, each } = draft;
   const setTime = (i: number, time: string) => onChange({ times: times.map((t, j) => (j === i ? time : t)) });
   const quote = label && <p className="t-17 snug text-soft">{w.photo.label} <Said className="slanted">{`“${label}”`}</Said></p>;
 
@@ -66,6 +68,9 @@ function DraftCard({ draft, today, onChange }: { draft: Draft; today: string; on
           <input type="date" min={today} value={draft.ends} onChange={e => onChange({ ends: e.target.value })} className={field} />
         </label>
       )}
+      <div data-adding={draft.on || undefined}>
+        <StockFields count={count} each={each} note={printed && count === printed ? w.photo.printed : ''} onChange={onChange} />
+      </div>
       <div className="flex items-center justify-between gap-3 border-t border-rule pt-2.5">
         <span className="t-17 font-semibold">{w.photo.include}</span>
         <Switch on={draft.on} label={`${w.photo.include}: ${title}`} onClick={() => onChange({ on: !draft.on })} />
@@ -108,7 +113,11 @@ export default function PhotoReminders({ photo, today, urgent, onAnother, onByHa
   }, []);
 
   const reminders = remindersOf(drafts);
+  const cards = useRef<HTMLDivElement>(null);
   const add = async () => {
+    // The browser says what is wrong with a number, instead of Atheer leaving it out
+    const wrong = cards.current!.querySelector<HTMLInputElement>('[data-adding] input:invalid');
+    if (wrong) return wrong.reportValidity();
     setState('saving');
     try {
       await onAdd(reminders);
@@ -128,7 +137,7 @@ export default function PhotoReminders({ photo, today, urgent, onAnother, onByHa
   );
   return (
     <Panel title={w.photo.title} urgent={urgent} foot={foot} onClose={onClose}>
-      <div className={`${column} flex flex-col gap-4.5 pt-5 pb-7`}>
+      <div ref={cards} className={`${column} flex flex-col gap-4.5 pt-5 pb-7`}>
         {state !== 'unreadable' && picture && <img src={picture} alt={w.photo.alt} className="max-h-72 w-full rounded-card border border-line bg-well object-contain" />}
         <div role="status">
           {reading && <p className="serif-22">{w.photo.reading}</p>}

@@ -22,13 +22,15 @@ const ANSWERS: Record<number, [said: string, line: Line]> = {
   7: ['Good. My neighbour comes for tea', { en: 'Good. A neighbour comes for tea.', ar: 'بخير. زيارة من الجيران لشرب الشاي.' }],
   8: ['I slept well', { en: 'Slept well.', ar: 'نوم جيد.' }],
 };
-const LATE_MORNINGS = ['09:05', '08:55', '09:10', '08:10', '09:00', '09:15', '08:05', '09:00', '08:50', '08:05', '09:05', '08:00', '08:55', '08:05'];
+/** When they took the blood pressure tablet, by how many days ago. Today's within the hour, or the family would hear about that one too. */
+const LATE_MORNINGS = ['08:55', '08:55', '09:10', '08:10', '09:00', '09:15', '08:05', '09:00', '08:50', '08:05', '09:05', '08:00', '08:55', '08:05'];
 
 /** Everything about them until `now`, for a device that is where they live */
 export function sampleData(now: Date, { sara, omar, fatima }: SampleIds) {
   const today = careClock(now, deviceTimeZone()).date;
   const day = (ago: number) => addDays(today, -ago);
-  const at = (ago: number, time: string) => new Date(`${day(ago)}T${time}:00`).toISOString();
+  /** A time after midnight can be written as 24:02 */
+  const at = (ago: number, time: string) => { const on = new Date(`${day(ago)}T00:00:00`); on.setHours(Number(time.slice(0, 2)), Number(time.slice(3))); return on.toISOString(); };
   const past = <T extends { timestamp?: string }>(all: T[]) => all.filter(one => Date.parse(one.timestamp!) <= now.getTime());
   const two = (n: number) => String(n).padStart(2, '0');
   const later = (time: string, minutes: number) => { const all = Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + minutes; return `${two(Math.floor(all / 60))}:${two(all % 60)}`; };
@@ -47,10 +49,14 @@ export function sampleData(now: Date, { sara, omar, fatima }: SampleIds) {
   };
   const daily = { elderlyId: fatima, repeat: 'daily', status: 'pending', voiceNotice: true, starts: day(DAYS + 1), timestamp: at(DAYS + 2, '18:00') } as const;
   const soon = `${two(now.getHours())}:${two(Math.floor(now.getMinutes() / 15) * 15)}`; // the last quarter of an hour, so that it is due now
+  // Its time was 75 minutes ago, so the family is to hear about it. Just after midnight that was yesterday.
+  const forgotten = careClock(new Date(now.getTime() - 75 * 60_000), deviceTimeZone());
   const reminders: New<Reminder>[] = [
     { ...daily, title: 'Blood pressure tablet', type: 'medication', time: '08:00', ...history('08:00', ago => LATE_MORNINGS[ago] || '08:05') },
     { ...daily, title: 'Diabetes tablet after lunch', type: 'medication', time: '13:30', ...history('13:30', ago => (ago === 5 ? undefined : ago === 9 ? { by: SAMPLE_NAMES.sara, at: '14:10' } : later('13:30', 3 + ago % 9))) },
-    { ...daily, title: 'Heart tablet', type: 'medication', time: '20:00', ...history('20:00', ago => (ago === 3 || ago === 11 ? undefined : later('20:00', 2 + ago % 7))) },
+    // Four left, so that it runs low. Nobody was told yet: the visitor's own device does that.
+    { ...daily, title: 'Heart tablet', type: 'medication', time: '20:00', stock: { box: 'sample-heart', count: 4, at: now.toISOString(), each: 1 }, ...history('20:00', ago => (ago === 3 || ago === 11 ? undefined : later('20:00', 2 + ago % 7))) },
+    { ...daily, title: 'Cholesterol tablet', type: 'medication', time: forgotten.time, ...history(forgotten.time, ago => (day(ago) < forgotten.date ? later(forgotten.time, 2 + ago % 6) : undefined)) },
     { ...daily, title: 'Vitamin D with food', type: 'medication', time: soon, ...history(soon, ago => (ago ? later(soon, 1 + ago % 10) : undefined)) },
     { ...daily, title: 'Walk in the garden', type: 'check-in', time: '17:30', ...history('17:30', ago => later('17:30', 5 + ago % 20)) },
     { ...daily, title: 'Morning check-in', type: 'check-in', asks: true, time: '09:00', ...history('09:00', ago => (ago === 6 ? undefined : later('09:00', 2 + ago % 3))) },
