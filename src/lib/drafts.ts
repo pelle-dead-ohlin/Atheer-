@@ -1,5 +1,6 @@
 import type { NewReminder } from './actions';
 import { addDays } from './care';
+import { givenStock } from './stock';
 
 // A photo of a medicine box or a prescription becomes a few drafts. Reading can go wrong, so a family member checks
 // every line first, and what is not for every day never turns into a reminder for every day.
@@ -13,6 +14,7 @@ export interface ReadMedicine {
   times: string[];
   times_printed: boolean;
   days: number;
+  pack?: number; // tablets in the box, 0 if that is not printed. Missing from an older server
 }
 
 export interface Draft {
@@ -23,10 +25,12 @@ export interface Draft {
   times: string[];
   timesPrinted: boolean;
   ends: string; // yyyy-MM-dd, the last day, or empty if it goes on
+  count: string; // tablets there are now, or empty if nobody knows
+  each: string; // taken each time
   on: boolean; // to be added
 }
 
-const MOST = 20, MOST_DAYS = 365;
+const MOST = 20, MOST_DAYS = 365, MOST_TABLETS = 1000;
 const HOW_OFTEN: ReadMedicine['how_often'][] = ['every_day', 'some_days', 'when_needed', 'not_printed'];
 
 const text = (value: unknown, most: number) => (typeof value === 'string' ? value.trim().slice(0, most) : '');
@@ -41,9 +45,11 @@ export function draftsFrom(medicines: ReadMedicine[], today: string): Draft[] {
     // The model may turn "twice a day" into two times, but not make up how often something is taken
     const times = howOften === 'every_day' && Array.isArray(m.times) ? real(m.times) : [];
     const days = Number.isInteger(m.days) && m.days > 0 && m.days <= MOST_DAYS ? m.days : 0;
+    const count = Number.isInteger(m.pack) && m.pack! > 0 && m.pack! <= MOST_TABLETS ? String(m.pack) : '';
     return [{
       id: String(i), title: [name, text(m.dose, 100)].filter(Boolean).join(', ').slice(0, 200), label: text(m.label, 300),
-      howOften, times, timesPrinted: m.times_printed === true, ends: days ? addDays(today, days - 1) : '', on: times.length > 0,
+      howOften, times, timesPrinted: m.times_printed === true, ends: days ? addDays(today, days - 1) : '',
+      count, each: '1', on: times.length > 0,
     }];
   });
 }
@@ -53,6 +59,9 @@ export const canRemind = (d: Draft) => d.howOften === 'every_day' || d.howOften 
 
 export const remindersOf = (drafts: Draft[]): NewReminder[] => drafts
   .filter(d => d.on && canRemind(d) && d.title.trim())
-  .flatMap(d => real(d.times).map((time): NewReminder => (
-    { title: d.title.trim(), time, type: 'medication', repeat: 'daily', ...(d.ends ? { ends: d.ends } : {}) }
-  )));
+  .flatMap(d => {
+    const stock = givenStock(d.count, d.each);
+    return real(d.times).map((time): NewReminder => (
+      { title: d.title.trim(), time, type: 'medication', repeat: 'daily', ...(d.ends ? { ends: d.ends } : {}), ...(stock ? { stock } : {}) }
+    ));
+  });
