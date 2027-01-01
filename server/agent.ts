@@ -37,7 +37,7 @@ export interface AgentContext {
 export function toolsFor({ user, checkIn }: AgentContext): FunctionDeclaration[] {
   const elderly = user?.role === "elderly";
   return [
-    tool("read_schedule", "Shows the schedule of the person being cared for: every reminder with its id, time, and whether it was marked as done today. Look here before mark_done, and before you say anything about medicines, appointments or the day."),
+    tool("read_schedule", "Shows the schedule of the person being cared for: every reminder with its id, time, whether it was marked as done today and, if somebody has counted them, about how many tablets are left. Look here before mark_done and add_stock, and before you say anything about medicines, appointments or the day."),
     tool("read_notes", "Shows the latest notes about how the person being cared for is, in their own words and the family's."),
     tool("read_week", "Shows the seven days before today: for each medicine how often it was marked as done, how often late and on which days not at all, and how many daily check-ins were answered."),
     tool("read_family", "Shows who is in the family, by name."),
@@ -52,12 +52,21 @@ export function toolsFor({ user, checkIn }: AgentContext): FunctionDeclaration[]
     tool("mark_done", "Marks a reminder in today's schedule as done, after they have said that they did it.", {
       reminder_id: text("The id of the reminder, from read_schedule"),
     }, ["reminder_id"]),
+    tool("add_stock", "Notes how many tablets of a medicine there are, after they have said that they bought some or counted them. Give either bought or total.", {
+      reminder_id: text("The id of a reminder for this medicine, from read_schedule. One is enough if it has several times"),
+      bought: { type: Type.NUMBER, description: "How many they bought. They are added to what is left" },
+      total: { type: Type.NUMBER, description: "How many there are altogether now" },
+    }, ["reminder_id"]),
     tool("send_message", "Sends a message to the family chat in this person's name. Everyone in the family can read it, and it can't be taken back.", {
       text: text("The message the way this person would write it, in their language. If it is for one person, start with that name"),
     }, ["text"]),
     elderly
       ? tool("keep_note", "Keeps what they just said as a note for the family. Needed only if you also did something else for them and they told you how they are as well: pain, sleep, mood, food, how the day went.")
       : tool("add_note", "Writes a note about the person being cared for, for the whole family to see.", { text: text("The note, in the language they used") }, ["text"]),
+    ...(elderly ? [] : [tool("take_on", "Shows the family that this person will see to something: check on the person being cared for because a medicine was not marked, or buy more of a medicine.", {
+      what: { type: Type.STRING, enum: ["check", "buy"] },
+      reminder_id: text("Only for buy: the id of a reminder for this medicine, from read_schedule"),
+    }, ["what"])]),
     tool("alert_family", "Sends an emergency alert to everyone in the family, at once.", {
       reason: text("What seems to have happened, in a few words"),
     }, ["reason"]),
@@ -117,6 +126,8 @@ WHAT YOU DO
 - You have no other powers. You can't phone anyone, order or pay for anything, or change what others put in the schedule. Say so in a few words, and offer to message the family instead.
 - add_reminder: a medicine is for every day, and anything else is for once, unless they say otherwise. Say in your answer which of the two it is. If a time could mean morning or evening and nothing makes it clear, ask.
 - mark_done: only when they say that they have done it. If more than one reminder fits, ask which one.
+- ${elderly ? "" : `take_on: when they say that they will buy a medicine or check on "${relative}". `}add_stock: when they say that they bought some, or how many there are. If more than one medicine fits, ask which one.
+- about_tablets_left and about_days_left are worked out from what was marked. Always say "about".
 - send_message: when they ask you to tell or ask the family something.
 - take_back: when you got something wrong or they change their mind about it. Then do it the right way.
 ${elderly
