@@ -59,6 +59,26 @@ export interface Reminder {
   removedOn?: string; // yyyy-MM-dd. Out of the schedule since then, and only here for its history
   keptOn?: string; // yyyy-MM-dd, when someone in the family last decided against a better time
   voiceNotice?: boolean;
+  stock?: Stock; // the tablets at home. Missing if nobody has counted them
+  watch?: { day: string; told?: string; taker?: Taker }; // about the dose of that day, if it was not marked. `told`: when the family was
+}
+
+/** Someone in the family who said they will see to it */
+export interface Taker {
+  uid: string;
+  name: string;
+  at: string;
+}
+
+/** The same on every reminder of one box, except `each` */
+export interface Stock {
+  box: string; // reminders with the same one share the tablets
+  count: number; // how many there were at `at`
+  at: string;
+  each: number; // taken each time, in steps of 0.5
+  taker?: Taker; // will buy more
+  told?: 'low' | 'last'; // what the family has already been warned of
+  toldAt?: string;
 }
 
 /** One time that a reminder was marked as done */
