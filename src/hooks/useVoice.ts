@@ -135,7 +135,7 @@ export function useVoice(options: Options) {
   const send = async (question: string, current: () => boolean, aloud: boolean) => {
     const { profile, keepWords, onEmergency } = latest.current, checkIn = latest.current.checkIn();
     const before = said.current, all = done.current, from = first.current = all.length;
-    const early = foresee(question, profile.role === UserRole.ELDERLY), seen = new Set<Look>(early);
+    const early = foresee(question, profile.role === UserRole.ELDERLY, latest.current.hands.reminders.filter(r => r.type === 'medication').map(r => r.title)), seen = new Set<Look>(early);
     const show = () => { if (current()) { setDeeds(all.slice(from)); setLooked([...seen]); } };
 
     const note = keepWords?.(question); // at once, so that nothing anyone says is ever lost
@@ -163,7 +163,7 @@ export function useVoice(options: Options) {
             tellFamily: checkIn && (words => { line = words; }),
             keepNote: keepWords && (() => { keep = true; }),
             alertFamily: raise,
-          }, all);
+          }, all, from);
           show();
           return outcome;
         },
