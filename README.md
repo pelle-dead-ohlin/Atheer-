@@ -15,6 +15,11 @@ It also starts things by itself:
   line. If nobody answers, Atheer asks once more after 15 minutes, and 15 minutes later it alerts the family.
 - **Every week it sums up** the medicines, the notes and the calls for help. The same week fits on one page to
   print for a doctor.
+- **When a medicine has not been marked for an hour**, the family hears about it. Someone in the family can
+  say "I'll check on ...", so that the others know.
+- **When about five days of a medicine are left**, it warns the family, and again at two days. Someone can say
+  "I'll get it". It needs somebody to have counted the tablets: without a count there is no warning. The count can
+  come from a photo, by hand or by voice ("I bought 30").
 - **When a medicine is often marked late**, it suggests a better time. Someone in the family decides.
 - **From a photo of a medicine box or a prescription** it drafts the reminders. Nothing is saved before someone
   in the family has checked them.
@@ -30,8 +35,9 @@ in a made-up family without an account.
 1. The page sends what was said to the server, with two names, the day and the time. When the words already say
    what they are about, such as the schedule, it sends that along.
 2. The AI (Gemini) answers, or asks for one of its tools. It can look at the schedule, the notes, the last
-   seven days or the names in the family. It can add a reminder, mark one as done, message the family, write a
-   note, alert the family, or take back something it did.
+   seven days or the names in the family. It can add a reminder, mark one as done, note how many tablets there
+   are, message the family, write a note, alert the family, or take back something it did. For someone who helps,
+   it can also show the family that they will check on a missed medicine or buy more.
 3. The page checks what the AI asks for, does it with the rights of the person who is signed in, and tells
    the AI what came of it. The AI never touches the family's data itself.
 
@@ -65,10 +71,12 @@ key, [Google's terms](https://ai.google.dev/gemini-api/terms) let it use what is
 - **Accounts and family data** are in Firebase. Sample families are marked with `sample: true`.
 
 Atheer is a web app, and there is nothing to install. The daily check-in and the reminders need Atheer to be open
-on the device of the person being cared for. On an iPhone or iPad, notifications only arrive while it is closed if
-it has been added to the home screen (Share, then Add to Home Screen) and is opened from there.
+on the device of the person being cared for. The news of a medicine that nobody marked, and the warning that one
+runs low, need Atheer to be open on at least one device of the family. On an iPhone or iPad, notifications only
+arrive while it is closed if it has been added to the home screen (Share, then Add to Home Screen) and is opened
+from there.
 
 ## Tests
 
-`npm test` checks the agent, its tools, the check-in, the history of the medicines, the emergency words and the
-server. `npm run lint` checks the types.
+`npm test` checks the agent, its tools, the check-in, the history of the medicines, which of them nobody marked,
+the count of the tablets, the sample family, the emergency words and the server. `npm run lint` checks the types.
