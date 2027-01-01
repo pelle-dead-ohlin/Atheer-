@@ -16,7 +16,7 @@ test('a medicine for every day becomes a draft with its times', () => {
   const { id, ...rest } = draft();
   assert.ok(id);
   assert.deepEqual(rest, {
-    title: 'Metformin 500 mg, 1 tablet after food', label: 'Take ONE tablet TWICE daily after food', howOften: 'every_day', times: ['08:00', '20:00'], timesPrinted: false, ends: '', on: true,
+    title: 'Metformin 500 mg, 1 tablet after food', label: 'Take ONE tablet TWICE daily after food', howOften: 'every_day', times: ['08:00', '20:00'], timesPrinted: false, ends: '', count: '', each: '1', on: true,
   } satisfies Omit<Draft, 'id'>);
 });
 
@@ -32,6 +32,18 @@ test('a course ends after its days, with today as the first', () => {
   assert.equal(draft({ days: 1 }).ends, TODAY);
   assert.equal(remindersOf([draft({ days: 7 })])[0].ends, '2027-01-03');
   for (const days of [-1, 0, 2.5, 5000, NaN]) assert.equal(draft({ days }).ends, '', String(days));
+});
+
+test('the number in the box is taken over only if it is printed', () => {
+  assert.equal(draft({ pack: 30 }).count, '30');
+  assert.deepEqual([1, 1000].map(pack => draft({ pack }).count), ['1', '1000']);
+  for (const pack of [undefined, 0, -1, 2.5, 1001, 5000, NaN]) assert.equal(draft({ pack }).count, '', String(pack));
+});
+
+test('the count goes with every time of a medicine, and only if there is one', () => {
+  assert.deepEqual(remindersOf([{ ...draft({ pack: 30 }), each: '0.5' }]).map(r => r.stock), [{ count: 30, each: 0.5 }, { count: 30, each: 0.5 }]);
+  assert.ok(remindersOf([draft()]).every(r => !('stock' in r)));
+  assert.deepEqual(remindersOf([{ ...draft(), each: '2' }]).map(r => r.stock), [{ each: 2 }, { each: 2 }], 'or how many each time, for a medicine that has a count');
 });
 
 test('what is not for every day is never made into a daily reminder', () => {

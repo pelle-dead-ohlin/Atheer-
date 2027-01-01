@@ -6,8 +6,8 @@ import { play } from '../src/lib/sound';
 
 const RATE = 24000, SECOND = RATE * 2; // bytes
 
-/** A loudspeaker that only writes down what it is told to play */
-function loudspeaker() {
+/** A loudspeaker that only writes down what it is told to play. Everything ends at once, unless it `goesOn`. */
+function loudspeaker(goesOn = false) {
   const played: { at: number; samples: number[]; stopped: boolean }[] = [];
   const out = {
     currentTime: 10, destination: {}, decoded: 0,
@@ -19,7 +19,7 @@ function loudspeaker() {
       const one = { at: -1, samples: [] as number[], stopped: false };
       const source = {
         buffer: null as { data: Float32Array } | null, onended: null as null | (() => void), connect() {},
-        start(at = out.currentTime) { one.at = at; one.samples = [...source.buffer!.data]; played.push(one); setTimeout(() => source.onended?.(), 0); },
+        start(at = out.currentTime) { one.at = at; one.samples = [...source.buffer!.data]; played.push(one); if (!goesOn) setTimeout(() => source.onended?.(), 0); },
         stop() { one.stopped = true; },
       };
       return source;
@@ -90,11 +90,12 @@ test('crumbs are put together before they are played, and the last ones are not 
 });
 
 test('is silent at once when it has to be', async () => {
-  const { out, played } = loudspeaker(), { res, send } = arriving(), stop = new AbortController();
+  const { out, played } = loudspeaker(true), { res, send } = arriving(), stop = new AbortController();
   const heard = play(out, res, stop.signal);
   await send(new Uint8Array(SECOND));
   stop.abort();
   await assert.rejects(heard);
+  assert.equal(played.length, 1);
   assert.ok(played.every(p => p.stopped));
 });
 

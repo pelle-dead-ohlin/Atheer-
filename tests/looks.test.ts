@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { viewReminders } from '../src/lib/care';
 import { weekOf } from '../src/lib/doses';
+import { boxesOf } from '../src/lib/stock';
 import { calls, family, notes, schedule, week } from '../src/lib/looks';
 import { EmergencyAlert, HealthLog, Reminder, UserProfile, UserRole } from '../src/types';
 
@@ -18,6 +19,23 @@ test('the schedule: what, when and whether it was done, but not who did it', () 
     { id: 'r1', title: 'Tablet', kind: 'medication', time: '08:00', state: 'done' },
     { id: 'r2', title: 'Eye doctor', kind: 'appointment', time: '10:00', date: '2027-01-06', state: 'scheduled' },
   ] });
+});
+
+test('the schedule says how many are left, without names of buyers', () => {
+  const taker = { uid: 'uid-sara', name: 'Sara', at: '2026-12-27T10:00:00Z' }, stock = { box: 'x', count: 5, at: '2026-12-27T00:00:00Z', each: 0.5, told: 'low' as const };
+  const med = (id: string, more: Partial<Reminder>): Reminder => ({ id, elderlyId: 'uid-fatima', title: 'Tablet', type: 'medication', time: '20:00', repeat: 'daily', status: 'pending', ...more });
+  const reminders = [
+    med('r1', { stock: { ...stock, taker }, time: '19:00', history: { '2026-12-27': { at: '2026-12-27T15:00:00Z', by: 'Omar', time: '19:00' } } }), med('r2', { stock: { ...stock, taker } }),
+    med('r3', { stock: { ...stock, box: 'y' }, time: '21:00' }), med('r4', { time: '22:00' }),
+  ];
+  const seen = schedule(viewReminders(reminders, clock, 'Asia/Dubai'), boxesOf(reminders, clock.date)), row = { title: 'Tablet', kind: 'medication', state: 'upcoming' };
+  assert.deepEqual(seen, { reminders: [
+    { id: 'r1', ...row, time: '19:00', about_tablets_left: 4.5, about_days_left: 4, someone_will_buy: true },
+    { id: 'r2', ...row, time: '20:00', about_tablets_left: 4.5, about_days_left: 4, someone_will_buy: true },
+    { id: 'r3', ...row, time: '21:00', about_tablets_left: 5, about_days_left: 10 },
+    { id: 'r4', ...row, time: '22:00' },
+  ] });
+  assert.doesNotMatch(JSON.stringify(seen), /Sara|Omar|uid-/);
 });
 
 test('the notes: the latest ten, at the time it was there, without names or ids', () => {
